@@ -1,0 +1,451 @@
+"""AquaSentinel+ FastAPI application.
+
+Run from ``backend/`` so the relative ``models/`` paths resolve:
+
+    uvicorn main:app --reload --port 8000
+
+Storage is in-memory (PONDS / HISTORY / ALERTS) and resets on restart. The demo
+account is ``admin@aquasentinel.demo`` / ``demo1234``; its password is stored as
+a salted PBKDF2 hash and compared in constant time.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import hmac
+import io
+import json
+import logging
+import os
+import time
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Literal
+
+import jwt
+import numpy as np
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
+
+from anomaly_detector import train_anomaly_detectors
+from classifier import classify_reading
+from data_loader import load_for_training
+from model_training import train_and_evaluate
+from recommendations import get_recommendations
+from species_config import PARAMETERS, SEED
+
+logger = logging.getLogger("aquasentinel")
+logging.basicConfig(level=logging.INFO)
+
+DEV_SECRET = "dev-only-secret-change-me"
+SECRET_KEY = os.environ.get("AQUASENTINEL_SECRET", DEV_SECRET)
+if SECRET_KEY == DEV_SECRET:
+    logger.warning(
+        "AQUASENTINEL_SECRET is not set - using an insecure development secret. "
+        "Set it before exposing this API."
+    )
+
+ALGORITHM = "HS256"
+TOKEN_HOURS = 24
+
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "AQUASENTINEL_CORS_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if origin.strip()
+]
+
+LOGIN_WINDOW_SECONDS = 60
+LOGIN_MAX_ATTEMPTS = 5
+_login_attempts: dict[str, list[float]] = defaultdict(list)
+
+_bearer = HTTPBearer(auto_error=False)
+
+PBKDF2_ROUNDS = 200_000
+
+
+def _hash_password(password: str, salt: bytes | None = None) -> str:
+    salt = salt or os.urandom(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ROUNDS)
+    return f"{salt.hex()}${digest.hex()}"
+
+
+def _verify_password(password: str, stored: str) -> bool:
+    try:
+        salt_hex, digest_hex = stored.split("$", 1)
+        salt = bytes.fromhex(salt_hex)
+    except ValueError:
+        return False
+    candidate = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ROUNDS)
+    return hmac.compare_digest(candidate.hex(), digest_hex)
+
+
+USERS = {
+    "admin@aquasentinel.demo": {
+        "password_hash": _hash_password("demo1234"),
+        "name": "Thirumalai K",
+        "role": "admin",
+    }
+}
+
+PONDS = {
+    "pond_a": {"id": "pond_a", "name": "Pond A", "species": "shrimp", "location": "Demo farm - north"},
+    "pond_b": {"id": "pond_b", "name": "Pond B", "species": "tilapia", "location": "Demo farm - middle"},
+    "pond_c": {"id": "pond_c", "name": "Pond C", "species": "carp", "location": "Demo farm - south"},
+}
+
+HISTORY: dict[str, list[dict]] = {pond_id: [] for pond_id in PONDS}
+ALERTS: list[dict] = []
+_alert_sequence = 0
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class PredictRequest(BaseModel):
+    pond_id: str
+    ph: float = Field(ge=0.0, le=14.0, allow_inf_nan=False)
+    do: float = Field(ge=0.0, le=20.0, allow_inf_nan=False)
+    ammonia: float = Field(ge=0.0, le=10.0, allow_inf_nan=False)
+    nitrate: float = Field(ge=0.0, le=500.0, allow_inf_nan=False)
+    turbidity: float = Field(ge=0.0, le=1000.0, allow_inf_nan=False)
+    temperature: float = Field(ge=0.0, le=50.0, allow_inf_nan=False)
+    salinity: float = Field(ge=0.0, le=60.0, allow_inf_nan=False)
+    mode: Literal["technical", "farmer"] = "technical"
+
+    def reading(self) -> dict:
+        return {parameter: getattr(self, parameter) for parameter in PARAMETERS}
+
+
+app = FastAPI(
+    title="AquaSentinel+",
+    description="Water-quality decision support for coastal aquaculture.",
+    version="1.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": "Internal server error"},
+    )
+
+
+def model_dir() -> Path:
+    return Path(os.environ.get("AQUASENTINEL_MODEL_DIR", "models"))
+
+
+def _load_leaderboard() -> dict | None:
+    path = model_dir() / "leaderboard.json"
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def ensure_artifacts() -> None:
+    """Train classifiers and anomaly models if artifacts are missing."""
+    if os.environ.get("AQUASENTINEL_SKIP_TRAIN") == "1":
+        return
+    directory = model_dir()
+    if (directory / "best_model.pkl").is_file() and (directory / "leaderboard.json").is_file():
+        return
+    frame = load_for_training("synthetic", seed=SEED)
+    logger.info("Training missing model artifacts in %s ...", directory)
+    train_and_evaluate(frame, output_dir=directory, seed=SEED)
+    train_anomaly_detectors(frame, output_dir=directory, seed=SEED)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _create_alert(pond: dict, result: dict) -> None:
+    global _alert_sequence
+    _alert_sequence += 1
+    ALERTS.insert(
+        0,
+        {
+            "id": _alert_sequence,
+            "pond_id": pond["id"],
+            "pond_name": pond["name"],
+            "classification": result["final_classification"],
+            "pollution_index": result["pollution_index"],
+            "message": result["explanation"],
+            "timestamp": _now(),
+            "read": False,
+        },
+    )
+
+
+def _store(pond_id: str, reading: dict, result: dict) -> dict:
+    entry = {
+        "id": len(HISTORY[pond_id]) + 1,
+        "timestamp": _now(),
+        "reading": reading,
+        "result": result,
+    }
+    HISTORY[pond_id].append(entry)
+    if result["final_classification"] != "Safe":
+        _create_alert(PONDS[pond_id], result)
+    return entry
+
+
+def _recent_history(pond_id: str, limit: int = 6) -> list[dict]:
+    return [entry["reading"] for entry in HISTORY[pond_id][-limit:]]
+
+
+def _sample_reading(species: str, rng: np.random.Generator) -> dict:
+    from species_config import get_species_range
+
+    reading = {}
+    for parameter in PARAMETERS:
+        low, high = get_species_range(species, parameter)
+        center = (low + high) / 2.0
+        width = max(high - low, 1e-6)
+        value = rng.normal(center, 0.30 * width)
+        if rng.random() < 0.12:
+            value = high + rng.uniform(0.1, 0.6) * width
+        reading[parameter] = round(max(0.0, float(value)), 3)
+    return reading
+
+
+def seed_demo_state() -> None:
+    """Seed 12 readings per demo pond once per process."""
+    if any(HISTORY.values()):
+        return
+    rng = np.random.default_rng(SEED)
+    for pond in PONDS.values():
+        for _ in range(12):
+            reading = _sample_reading(pond["species"], rng)
+            result = classify_reading(reading, pond["species"], _recent_history(pond["id"]), model_dir())
+            _store(pond["id"], reading, result)
+
+
+@app.on_event("startup")
+def startup() -> None:
+    ensure_artifacts()
+    seed_demo_state()
+
+
+# ---------------------------------------------------------------- auth helpers
+
+
+def _check_login_rate(ip: str) -> None:
+    now = time.time()
+    attempts = [stamp for stamp in _login_attempts[ip] if now - stamp < LOGIN_WINDOW_SECONDS]
+    if len(attempts) >= LOGIN_MAX_ATTEMPTS:
+        _login_attempts[ip] = attempts
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Try again in a minute.",
+        )
+    attempts.append(now)
+    _login_attempts[ip] = attempts
+
+
+def _issue_token(user: dict, email: str) -> str:
+    payload = {
+        "sub": email,
+        "name": user["name"],
+        "role": user["role"],
+        "exp": datetime.now(timezone.utc) + timedelta(hours=TOKEN_HOURS),
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> dict:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    try:
+        payload = jwt.decode(credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.PyJWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return {"email": payload.get("sub"), "name": payload.get("name"), "role": payload.get("role")}
+
+
+# --------------------------------------------------------------------- routes
+
+
+@app.post("/api/auth/login")
+def login(request: LoginRequest, http_request: Request):
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    _check_login_rate(client_ip)
+
+    user = USERS.get(request.email.strip().lower())
+    if user is None or not _verify_password(request.password, user["password_hash"]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+
+    return {
+        "access_token": _issue_token(user, request.email.strip().lower()),
+        "token_type": "bearer",
+        "name": user["name"],
+        "role": user["role"],
+    }
+
+
+@app.get("/api/auth/me")
+def me(user: dict = Depends(current_user)):
+    return user
+
+
+@app.get("/api/health")
+def health():
+    board = _load_leaderboard()
+    if board is None:
+        return {"status": "degraded", "model_version": None, "dataset_size": 0, "trained_models": 0}
+    return {
+        "status": "ok",
+        "model_version": board["best_model"],
+        "dataset_size": board["dataset_size"],
+        "trained_models": len(board["leaderboard"]),
+    }
+
+
+@app.get("/api/species")
+def species():
+    from species_config import list_species
+
+    return list_species()
+
+
+@app.get("/api/ponds")
+def ponds(user: dict = Depends(current_user)):
+    items = []
+    for pond in PONDS.values():
+        entries = HISTORY[pond["id"]]
+        items.append(
+            {
+                **pond,
+                "latest_reading": entries[-1]["reading"] if entries else None,
+                "latest_result": entries[-1]["result"] if entries else None,
+            }
+        )
+    return items
+
+
+@app.post("/api/predict")
+def predict(request: PredictRequest, user: dict = Depends(current_user)):
+    pond = PONDS.get(request.pond_id)
+    if pond is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown pond")
+
+    reading = request.reading()
+    result = classify_reading(reading, pond["species"], _recent_history(pond["id"]), model_dir())
+    entry = _store(pond["id"], reading, result)
+
+    return {
+        "pond": pond,
+        "reading": reading,
+        "timestamp": entry["timestamp"],
+        **result,
+        "recommendations": get_recommendations(result["contributions"], result["final_classification"], request.mode),
+    }
+
+
+@app.get("/api/history/{pond_id}")
+def history(pond_id: str, user: dict = Depends(current_user)):
+    if pond_id not in PONDS:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown pond")
+    return HISTORY[pond_id]
+
+
+@app.get("/api/alerts")
+def alerts(user: dict = Depends(current_user)):
+    return ALERTS
+
+
+@app.patch("/api/alerts/{alert_id}/read")
+def mark_alert_read(alert_id: int, user: dict = Depends(current_user)):
+    for alert in ALERTS:
+        if alert["id"] == alert_id:
+            alert["read"] = True
+            return alert
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown alert")
+
+
+@app.get("/api/model/metrics")
+def model_metrics():
+    board = _load_leaderboard()
+    if board is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Metrics not available")
+    return board
+
+
+@app.get("/api/report/csv/{pond_id}")
+def report_csv(pond_id: str, user: dict = Depends(current_user)):
+    if pond_id not in PONDS:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown pond")
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        ["timestamp", "ph", "do", "ammonia", "nitrate", "turbidity", "temperature", "salinity",
+         "pollution_index", "classification"]
+    )
+    for entry in HISTORY[pond_id]:
+        reading = entry["reading"]
+        writer.writerow(
+            [entry["timestamp"]]
+            + [reading[parameter] for parameter in PARAMETERS]
+            + [entry["result"]["pollution_index"], entry["result"]["final_classification"]]
+        )
+
+    buffer.seek(0)
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{pond_id}_report.csv"'},
+    )
+
+
+@app.post("/api/simulate/{pond_id}")
+def simulate(pond_id: str, user: dict = Depends(current_user)):
+    pond = PONDS.get(pond_id)
+    if pond is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown pond")
+
+    reading = _sample_reading(pond["species"], np.random.default_rng())
+    result = classify_reading(reading, pond["species"], _recent_history(pond_id), model_dir())
+    entry = _store(pond_id, reading, result)
+    return {"pond": pond, "reading": reading, "timestamp": entry["timestamp"], **result}

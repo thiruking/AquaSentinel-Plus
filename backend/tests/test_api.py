@@ -1,0 +1,254 @@
+"""API tests for AquaSentinel+ (TestClient, no running server, no network)."""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+# Must be set before ``main`` is imported by the fixtures below.
+os.environ["AQUASENTINEL_SKIP_TRAIN"] = "1"
+os.environ["AQUASENTINEL_SECRET"] = "test-secret"
+
+DEMO_EMAIL = "admin@aquasentinel.demo"
+DEMO_PASSWORD = "demo1234"
+
+VALID = {
+    "ph": 7.9,
+    "do": 6.2,
+    "ammonia": 0.03,
+    "nitrate": 9.0,
+    "turbidity": 33.0,
+    "temperature": 28.5,
+    "salinity": 18.0,
+}
+
+
+@pytest.fixture(scope="session")
+def models_dir(tmp_path_factory):
+    from data_generator import generate_dataset
+    from anomaly_detector import train_anomaly_detectors
+    from model_training import train_and_evaluate
+
+    directory = tmp_path_factory.mktemp("models")
+    os.environ["AQUASENTINEL_MODEL_DIR"] = str(directory)
+    frame = generate_dataset(n_per_species=250)
+    train_and_evaluate(frame, output_dir=directory, cv_folds=3)
+    train_anomaly_detectors(frame, output_dir=directory)
+    return directory
+
+
+@pytest.fixture(scope="session")
+def client(models_dir):
+    from main import app
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limit(client):
+    import main
+
+    main._login_attempts.clear()
+    yield
+    main._login_attempts.clear()
+
+
+@pytest.fixture
+def token(client):
+    response = client.post("/api/auth/login", json={"email": DEMO_EMAIL, "password": DEMO_PASSWORD})
+    assert response.status_code == 200
+    return response.json()["access_token"]
+
+
+@pytest.fixture
+def auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+# ------------------------------------------------------------------ auth
+
+
+def test_login_success_shape(client):
+    body = client.post("/api/auth/login", json={"email": DEMO_EMAIL, "password": DEMO_PASSWORD}).json()
+    assert body["token_type"] == "bearer"
+    assert body["name"] == "Thirumalai K"
+    assert body["role"] == "admin"
+    assert body["access_token"]
+
+
+def test_login_failure_is_401_without_leaking_details(client):
+    response = client.post("/api/auth/login", json={"email": DEMO_EMAIL, "password": "wrong"})
+    assert response.status_code == 401
+    assert "wrong" not in response.text.lower()
+
+
+def test_sixth_login_attempt_is_rate_limited(client):
+    for _ in range(5):
+        client.post("/api/auth/login", json={"email": DEMO_EMAIL, "password": "wrong"})
+    response = client.post("/api/auth/login", json={"email": DEMO_EMAIL, "password": DEMO_PASSWORD})
+    assert response.status_code == 429
+
+
+def test_me_requires_a_token(client):
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_invalid_token_is_rejected(client):
+    response = client.get("/api/auth/me", headers={"Authorization": "Bearer not-a-token"})
+    assert response.status_code == 401
+
+
+def test_expired_token_is_rejected(client):
+    import main
+
+    expired = {
+        "sub": DEMO_EMAIL,
+        "name": "x",
+        "role": "admin",
+        "exp": datetime.now(timezone.utc) - timedelta(hours=1),
+    }
+    token = __import__("jwt").encode(expired, main.SECRET_KEY, algorithm="HS256")
+    response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/api/ponds", "/api/alerts", "/api/history/pond_a", "/api/report/csv/pond_a"],
+)
+def test_protected_routes_need_auth(client, path):
+    assert client.get(path).status_code == 401
+
+
+# --------------------------------------------------------------- public data
+
+
+def test_health_is_derived_from_the_leaderboard(client, models_dir):
+    board = json.loads((models_dir / "leaderboard.json").read_text(encoding="utf-8"))
+    body = client.get("/api/health").json()
+    assert body["model_version"] == board["best_model"]
+    assert body["dataset_size"] == board["dataset_size"]
+    assert body["trained_models"] == len(board["leaderboard"])
+
+
+def test_species_and_metrics_endpoints(client):
+    species = client.get("/api/species").json()
+    assert [item["id"] for item in species] == ["shrimp", "tilapia", "carp"]
+    metrics = client.get("/api/model/metrics").json()
+    assert "leaderboard" in metrics and "best_model" in metrics
+
+
+def test_security_headers_present(client):
+    response = client.get("/api/health")
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+
+
+# ------------------------------------------------------------------ predict
+
+
+@pytest.mark.parametrize("pond_id", ["pond_a", "pond_b", "pond_c"])
+def test_predict_each_pond(client, auth, pond_id):
+    response = client.post("/api/predict", json={"pond_id": pond_id, **VALID}, headers=auth)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pond"]["id"] == pond_id
+    assert body["final_classification"] in {"Safe", "Moderate", "Critical"}
+    assert body["recommendations"]
+    assert "consistency_note" in body
+
+
+def test_predict_boundary_values_are_accepted(client, auth):
+    payload = {"pond_id": "pond_a", "ph": 0.0, "do": 0.0, "ammonia": 0.0, "nitrate": 0.0,
+               "turbidity": 0.0, "temperature": 0.0, "salinity": 0.0}
+    assert client.post("/api/predict", json=payload, headers=auth).status_code == 200
+    payload = {"pond_id": "pond_a", "ph": 14.0, "do": 20.0, "ammonia": 10.0, "nitrate": 500.0,
+               "turbidity": 1000.0, "temperature": 50.0, "salinity": 60.0}
+    assert client.post("/api/predict", json=payload, headers=auth).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"ph": -1},
+        {"do": 21},
+        {"ammonia": 11},
+        {"nitrate": -5},
+        {"temperature": 51},
+        {"ph": "not-a-number"},
+        {"salinity": "nan"},
+    ],
+)
+def test_invalid_predict_payloads_are_422_not_500(client, auth, override):
+    payload = {"pond_id": "pond_a", **VALID, **override}
+    response = client.post("/api/predict", json=payload, headers=auth)
+    assert response.status_code == 422
+    assert response.status_code != 500
+
+
+def test_missing_field_is_422(client, auth):
+    payload = {"pond_id": "pond_a", "ph": 7.5}
+    assert client.post("/api/predict", json=payload, headers=auth).status_code == 422
+
+
+def test_unknown_pond_is_404(client, auth):
+    payload = {"pond_id": "pond_z", **VALID}
+    assert client.post("/api/predict", json=payload, headers=auth).status_code == 404
+
+
+def test_invalid_mode_is_422(client, auth):
+    payload = {"pond_id": "pond_a", **VALID, "mode": "pirate"}
+    assert client.post("/api/predict", json=payload, headers=auth).status_code == 422
+
+
+def test_species_comes_from_the_pond_not_the_body(client, auth):
+    payload = {"pond_id": "pond_a", "species": "carp", **VALID}
+    body = client.post("/api/predict", json=payload, headers=auth).json()
+    assert body["pond"]["species"] == "shrimp"
+
+
+# ------------------------------------------------------------------- alerts
+
+
+def test_alerts_are_created_only_for_non_safe(client, auth):
+    before = len(client.get("/api/alerts", headers=auth).json())
+    bad = {"pond_id": "pond_a", "ph": 14.0, "do": 0.0, "ammonia": 9.0, "nitrate": 490.0,
+           "turbidity": 990.0, "temperature": 49.0, "salinity": 59.0}
+    body = client.post("/api/predict", json=bad, headers=auth).json()
+    assert body["final_classification"] != "Safe"
+    after = client.get("/api/alerts", headers=auth).json()
+    assert len(after) == before + 1
+    assert after[0]["classification"] != "Safe"
+
+
+def test_mark_alert_read_and_unknown_alert(client, auth):
+    alert = client.get("/api/alerts", headers=auth).json()[0]
+    response = client.patch(f"/api/alerts/{alert['id']}/read", headers=auth)
+    assert response.status_code == 200
+    assert response.json()["read"] is True
+    assert client.patch("/api/alerts/999999/read", headers=auth).status_code == 404
+
+
+# --------------------------------------------------------------------- CSV
+
+
+def test_csv_header_and_row_count(client, auth):
+    history = client.get("/api/history/pond_a", headers=auth).json()
+    response = client.get("/api/report/csv/pond_a", headers=auth)
+    assert response.status_code == 200
+    assert "text/csv" in response.headers["content-type"]
+    lines = [line for line in response.text.splitlines() if line.strip()]
+    assert lines[0] == (
+        "timestamp,ph,do,ammonia,nitrate,turbidity,temperature,salinity,pollution_index,classification"
+    )
+    assert len(lines) - 1 == len(history)
+
+
+def test_csv_unknown_pond_is_404(client, auth):
+    assert client.get("/api/report/csv/pond_z", headers=auth).status_code == 404
