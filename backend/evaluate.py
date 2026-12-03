@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import platform
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -240,9 +241,26 @@ def _summary_markdown(report: dict) -> str:
         )
 
     best = report["best"]
+    pick_seed = report["per_seed"][0]["seed"] if report.get("per_seed") else None
+    seed_note = f" at seed {pick_seed}" if pick_seed is not None else ""
+    ranking = sorted(
+        report["aggregated"].items(), key=lambda item: item[1]["macro_f1_mean"], reverse=True
+    )
+    if ranking:
+        top_name, top_stats = ranking[0]
+        pick_note = (
+            f"`{best['model']}` is what cross-validation picked{seed_note} — the model the API "
+            f"serves for that seed. Ranked by mean macro-F1 across seeds, the strongest model is "
+            f"**{top_name}** ({top_stats['macro_f1_mean']} ± {top_stats['macro_f1_std']})."
+        )
+    else:
+        pick_note = f"`{best['model']}` is what cross-validation picked{seed_note}."
+
     lines += [
         "",
-        f"## Best model: {best['model']}",
+        f"## Selected model{seed_note}: {best['model']}",
+        "",
+        pick_note,
         "",
         "| class | precision | recall | F1 | support |",
         "|---|---:|---:|---:|---:|",
@@ -298,25 +316,37 @@ def run_evaluation(
     path: str | None = None,
     seeds: tuple[int, ...] = (SEED, SEED + 1, SEED + 2),
     output_dir: str | Path = "results",
-    model_dir: str | Path = "models",
+    model_dir: str | Path | None = None,
     figures: bool = True,
     verbose: bool = True,
 ) -> dict:
-    """Train over several seeds and write the evaluation artifacts."""
+    """Train over several seeds and write the evaluation artifacts.
+
+    Model artifacts are written to a throwaway directory unless ``model_dir``
+    is given. Evaluating must never silently swap the artifacts the API is
+    serving (an earlier version left the last seed's pickles behind, so the
+    dashboard reported a different "best model" after every report run).
+    """
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
 
     runs: list[dict] = []
     frame = None
-    for seed in seeds:
-        frame = load_dataset(source=source, path=path, seed=seed)
-        run = train_and_evaluate(
-            frame,
-            output_dir=model_dir,
-            seed=seed,
-            verbose=verbose,
-        )
-        runs.append(run)
+    scratch = tempfile.TemporaryDirectory() if model_dir is None else None
+    target = Path(scratch.name) if scratch else Path(model_dir)
+    try:
+        for seed in seeds:
+            frame = load_dataset(source=source, path=path, seed=seed)
+            run = train_and_evaluate(
+                frame,
+                output_dir=target,
+                seed=seed,
+                verbose=verbose,
+            )
+            runs.append(run)
+    finally:
+        if scratch:
+            scratch.cleanup()
 
     distribution, clean = _measure(source, path, seeds[-1], 0.06)
 
@@ -395,7 +425,12 @@ def main() -> None:
     parser.add_argument("--path", default=None, help="CSV path when --source real")
     parser.add_argument("--seeds", default=f"{SEED},{SEED + 1},{SEED + 2}")
     parser.add_argument("--output", default=str(RESULTS_DIR))
-    parser.add_argument("--models", default="models")
+    parser.add_argument(
+        "--models",
+        default=None,
+        help="also write model artifacts to this directory (default: a temp dir, "
+        "so the artifacts the API serves are never overwritten)",
+    )
     parser.add_argument("--no-figures", action="store_true")
     parser.add_argument(
         "--ceiling-only",
@@ -427,7 +462,7 @@ def main() -> None:
     )
 
     print(f"\nWrote {Path(args.output) / 'metrics.json'} and summary.md")
-    print(f"Best model: {report['best']['model']}")
+    print(f"Selected at seed {report['per_seed'][0]['seed']}: {report['best']['model']}")
     for label, metrics in report["best"]["per_class_metrics"].items():
         print(
             f"  {label:<9} precision={metrics['precision']:>6} "

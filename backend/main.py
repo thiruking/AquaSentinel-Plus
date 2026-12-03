@@ -20,6 +20,7 @@ import logging
 import os
 import time
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
@@ -126,10 +127,19 @@ class PredictRequest(BaseModel):
         return {parameter: getattr(self, parameter) for parameter in PARAMETERS}
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Train missing artifacts and seed demo history before serving requests."""
+    ensure_artifacts()
+    seed_demo_state()
+    yield
+
+
 app = FastAPI(
     title="AquaSentinel+",
     description="Water-quality decision support for coastal aquaculture.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -222,6 +232,16 @@ def _recent_history(pond_id: str, limit: int = 6) -> list[dict]:
     return [entry["reading"] for entry in HISTORY[pond_id][-limit:]]
 
 
+def _history_with_current(pond_id: str, reading: dict, limit: int = 6) -> list[dict]:
+    """Return the last ``limit - 1`` stored readings followed by ``reading``.
+
+    Trend detection must see the reading being judged. Passing only the stored
+    history made every drift check lag one reading behind, so a pond could only
+    be flagged once a *later* reading arrived.
+    """
+    return _recent_history(pond_id, max(limit - 1, 0)) + [reading]
+
+
 def _sample_reading(species: str, rng: np.random.Generator) -> dict:
     from species_config import get_species_range
 
@@ -245,14 +265,8 @@ def seed_demo_state() -> None:
     for pond in PONDS.values():
         for _ in range(12):
             reading = _sample_reading(pond["species"], rng)
-            result = classify_reading(reading, pond["species"], _recent_history(pond["id"]), model_dir())
+            result = classify_reading(reading, pond["species"], _history_with_current(pond["id"], reading), model_dir())
             _store(pond["id"], reading, result)
-
-
-@app.on_event("startup")
-def startup() -> None:
-    ensure_artifacts()
-    seed_demo_state()
 
 
 # ---------------------------------------------------------------- auth helpers
@@ -371,7 +385,7 @@ def predict(request: PredictRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown pond")
 
     reading = request.reading()
-    result = classify_reading(reading, pond["species"], _recent_history(pond["id"]), model_dir())
+    result = classify_reading(reading, pond["species"], _history_with_current(pond["id"], reading), model_dir())
     entry = _store(pond["id"], reading, result)
 
     return {
@@ -446,6 +460,6 @@ def simulate(pond_id: str, user: dict = Depends(current_user)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown pond")
 
     reading = _sample_reading(pond["species"], np.random.default_rng())
-    result = classify_reading(reading, pond["species"], _recent_history(pond_id), model_dir())
+    result = classify_reading(reading, pond["species"], _history_with_current(pond_id, reading), model_dir())
     entry = _store(pond_id, reading, result)
     return {"pond": pond, "reading": reading, "timestamp": entry["timestamp"], **result}

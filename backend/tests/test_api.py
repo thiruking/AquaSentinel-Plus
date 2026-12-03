@@ -213,6 +213,44 @@ def test_species_comes_from_the_pond_not_the_body(client, auth):
     assert body["pond"]["species"] == "shrimp"
 
 
+# ------------------------------------------------------------------- trend
+
+
+def test_trend_sees_the_reading_being_judged(client, auth):
+    """Three readings must be enough: the current one counts towards the slope."""
+    import main
+
+    main.HISTORY["pond_b"].clear()
+    base = {"ph": 8.0, "do": 6.5, "nitrate": 10.0, "turbidity": 30.0,
+            "temperature": 28.0, "salinity": 5.0}
+    # Tilapia ammonia range is 0-0.10; rise steadily towards the upper bound.
+    for ammonia in (0.010, 0.035, 0.060):
+        response = client.post(
+            "/api/predict",
+            json={"pond_id": "pond_b", **base, "ammonia": ammonia},
+            headers=auth,
+        )
+        assert response.status_code == 200
+        body = response.json()
+        if ammonia == 0.060:
+            assert body["trend_warnings"], body
+            assert any("ammonia" in warning for warning in body["trend_warnings"])
+            assert body["final_classification"] != "Safe"
+        else:
+            assert body["trend_warnings"] == []
+
+
+def test_history_never_exceeds_the_window(client, auth):
+    import main
+
+    main.HISTORY["pond_c"].clear()
+    for _ in range(9):
+        client.post("/api/predict", json={"pond_id": "pond_c", **VALID}, headers=auth)
+    history = main._history_with_current("pond_c", VALID, limit=6)
+    assert len(history) == 6
+    assert history[-1] is VALID
+
+
 # ------------------------------------------------------------------- alerts
 
 

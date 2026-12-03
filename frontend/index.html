@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AquaSentinel+ — pond water-quality decision support</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230a1f24'/%3E%3Cpath d='M6 20c4-6 8-6 12 0s8 6 8 0' stroke='%237fd9c9' stroke-width='2.5' fill='none'/%3E%3Ccircle cx='16' cy='10' r='3' fill='%237fd9c9'/%3E%3C/svg%3E">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"
         integrity="sha384-DhxhYObIMeMNGyAG7iK11OHzBIKyEIeRL0ad1iFPAOwZB8iirUlTT0O/WJJUk8+o"
         crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -290,7 +291,10 @@ async function api(path, options = {}) {
   if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
   const response = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
   if (response.status === 401) {
-    throw new Error("Not signed in, or the session expired.");
+    token = null;
+    setSignedIn(false);
+    if (!$("loginDialog").open) $("loginDialog").showModal();
+    throw new Error("Session expired or not signed in. Please sign in again.");
   }
   if (!response.ok) {
     let detail = response.status + " " + response.statusText;
@@ -298,6 +302,13 @@ async function api(path, options = {}) {
     throw new Error(detail);
   }
   return response;
+}
+
+/* ---------- signed-in state ---------- */
+function setSignedIn(signedIn) {
+  $("loginBtn").textContent = signedIn ? "Signed in" : "Sign in";
+  $("predictBtn").disabled = !signedIn;
+  $("csvBtn").disabled = !signedIn;
 }
 
 /* ---------- club colours ---------- */
@@ -337,7 +348,7 @@ $("loginForm").addEventListener("submit", async (event) => {
     const body = await response.json();
     token = body.access_token;
     $("loginDialog").close();
-    $("loginBtn").textContent = "Signed in";
+    setSignedIn(true);
     await refreshAll();
   } catch (error) {
     $("loginError").textContent = error.message;
@@ -571,6 +582,7 @@ async function refreshAll() {
 
 loadHealth();
 buildSliders();
+setSignedIn(false);
 </script>
 </body>
 </html>

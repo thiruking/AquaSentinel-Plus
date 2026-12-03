@@ -1,6 +1,7 @@
 """Tests for the evaluation report (small dataset, single seed, no figures)."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -106,6 +107,52 @@ def test_figures_are_written(report):
     assert names == ["fig_confusion_matrix.png", "fig_leaderboard.png"]
     for name in names:
         assert (output / name).stat().st_size > 5000, name
+
+
+def test_evaluation_never_overwrites_the_served_artifacts(monkeypatch, tmp_path):
+    """A report run must not change what ``models/`` serves (temp dir instead)."""
+    import evaluate as ev
+
+    seen = []
+    fake_run = {
+        "seed": 11,
+        "dataset_size": 40,
+        "n_train": 32,
+        "n_test": 8,
+        "cv_method": "stub",
+        "best_model": "SVM",
+        "class_labels": ["Critical", "Moderate", "Safe"],
+        "confusion_matrix": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+        "per_class_metrics": {
+            label: {"precision": 1.0, "recall": 1.0, "f1": 1.0, "support": 1}
+            for label in ("Critical", "Moderate", "Safe")
+        },
+        "leaderboard": [],
+    }
+    distribution = {
+        "counts": {"Safe": 30, "Critical": 10},
+        "shares_pct": {"Safe": 75.0, "Critical": 25.0},
+        "total": 40,
+    }
+
+    def fake_train(frame, output_dir="models", seed=11, verbose=True):
+        seen.append(Path(output_dir))
+        assert Path(output_dir).is_dir(), "the run directory must exist before fitting"
+        return dict(fake_run, seed=seed)
+
+    monkeypatch.setattr(ev, "train_and_evaluate", fake_train)
+    monkeypatch.setattr(ev, "load_dataset", lambda **kwargs: object())
+    monkeypatch.setattr(ev, "_measure", lambda *args, **kwargs: (distribution, distribution))
+
+    report = ev.run_evaluation(
+        seeds=(11, 12), output_dir=tmp_path, figures=False, verbose=False
+    )
+
+    assert report["seeds"] == [11, 12]
+    assert len(seen) == 2
+    assert seen[0] == seen[1], "all seeds share one scratch directory"
+    assert not seen[0].exists(), "the scratch directory is removed afterwards"
+    assert seen[0].parent != tmp_path, "artifacts are never written beside the report"
 
 
 def test_ceiling_only_refresh_rewrites_the_report(report):

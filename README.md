@@ -36,7 +36,7 @@ weights sum to 1.0, bands cut at 30 and 60, deviations capped at 3 range-widths.
 ## Layout
 
 ```
-backend/
+backend/                see docs/ARCHITECTURE.md for the module contracts
   species_config.py     SEED, PARAMETERS, PARAMETER_WEIGHTS, per-species safe ranges, real-CSV column map
   pollution_index.py    calculate_pollution_index(), score_to_band()
   data_generator.py     synthetic dataset (1800 rows/species, seeded local RNG, label noise)
@@ -51,6 +51,10 @@ backend/
   evaluate.py           writes results/metrics.json, results/summary.md, 300-dpi figures
   tests/                pytest suite
 frontend/index.html     single-file dashboard (vanilla JS + Chart.js from cdnjs, SRI-pinned)
+docs/ARCHITECTURE.md    layers, module contracts, request path, invariants
+docs/API.md             endpoint reference, payloads, error codes, curl walkthrough
+docs/DATA_NOTES.md      data provenance, label circularity, real-data cleaning contract
+scripts/                frontend checks and live API smoke test
 results/                generated evaluation output (git-ignored)
 ```
 
@@ -86,6 +90,9 @@ python evaluate.py --ceiling-only # refresh the class distribution and noise cei
 python -m pytest -q               # full suite
 python -m pytest --cov=. --cov-report=term-missing
 ```
+
+`evaluate.py` fits models in a temporary directory, so running a report never swaps the artifacts
+`uvicorn` is serving. Pass `--models models` if you explicitly want the report run to write them.
 
 Frontend checks (from the repository root; `--render` needs the API and static server running):
 
@@ -144,8 +151,11 @@ check each licence before adding one.
 5. Demo-grade security by design: environment-supplied JWT secret (an insecure default is used and
    warned about when unset), one in-memory user with a salted PBKDF2 hash, in-memory state, no
    database, no per-user data isolation, no refresh tokens.
-6. Tests cover the rule engine, fusion, trend, anomaly, recommendations, the CSV loader and the API.
-   They do not test the browser UI.
+6. `pytest` covers the rule engine, fusion, trend, anomaly, recommendations, the CSV loader and the
+   API. The browser UI is not driven by a test framework: `scripts/check_frontend.py --render`
+   inspects the rendered DOM in headless Edge/Chrome and `scripts/smoke_api.py` exercises every
+   endpoint the dashboard calls, but sign-in → predict → CSV download is not clicked through
+   automatically.
 7. No SHAP, no PDF export, no IoT ingest endpoint. Do not claim them.
 
 ## Licence and data provenance
