@@ -60,6 +60,9 @@ def _predict_ml(reading: dict, species: str, model_dir: str | Path):
     columns = artifacts["columns"]
     vector = pd.DataFrame([_feature_vector(reading, species, columns)[0]], columns=columns)
     scaled = artifacts["scaler"].transform(vector)
+    # Keep the column names: estimators fitted on a DataFrame warn (and can be
+    # strict about feature order) when handed a bare ndarray at predict time.
+    scaled = pd.DataFrame(scaled, columns=columns)
     encoded = artifacts["model"].predict(scaled)[0]
     label = str(artifacts["encoder"].inverse_transform([encoded])[0])
 

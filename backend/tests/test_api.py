@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -214,6 +215,35 @@ def test_species_comes_from_the_pond_not_the_body(client, auth):
 
 
 # ------------------------------------------------------------------- trend
+
+
+def test_missing_anomaly_models_are_trained_even_when_the_classifier_exists(monkeypatch, tmp_path):
+    """A present ``best_model.pkl`` used to skip the Isolation Forests entirely."""
+    import main
+
+    calls = {"classifier": 0, "anomaly": 0}
+
+    def fake_train_classifier(frame, output_dir="models", seed=42, **kwargs):
+        calls["classifier"] += 1
+
+    def fake_train_anomaly(frame, output_dir="models", seed=42, **kwargs):
+        calls["anomaly"] += 1
+        for species in ("shrimp", "tilapia", "carp"):
+            (Path(output_dir) / f"anomaly_{species}.pkl").write_bytes(b"stub")
+
+    (tmp_path / "best_model.pkl").write_bytes(b"stub")
+    (tmp_path / "leaderboard.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("AQUASENTINEL_MODEL_DIR", str(tmp_path))
+    monkeypatch.delenv("AQUASENTINEL_SKIP_TRAIN", raising=False)
+    monkeypatch.setattr(main, "load_for_training", lambda source, seed: object())
+    monkeypatch.setattr(main, "train_and_evaluate", fake_train_classifier)
+    monkeypatch.setattr(main, "train_anomaly_detectors", fake_train_anomaly)
+
+    main.ensure_artifacts()
+    assert calls == {"classifier": 0, "anomaly": 1}
+
+    main.ensure_artifacts()
+    assert calls == {"classifier": 0, "anomaly": 1}, "complete artifacts must not retrain"
 
 
 def test_trend_sees_the_reading_being_judged(client, auth):

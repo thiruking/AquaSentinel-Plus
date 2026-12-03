@@ -76,7 +76,9 @@ gives a deterministic, explainable verdict; the ML label is reported beside it, 
 
 ## 5. State and failure modes
 
-- **State**: `PONDS`, `HISTORY`, `ALERTS` are process-local. A restart reseeds 12 readings per pond.
+- **State**: `PONDS`, `HISTORY`, `ALERTS` are process-local. A restart reseeds 12 readings per pond
+  from a seeded random walk (a stable shrimp pond, a tilapia pond with rising ammonia, a carp pond
+  with rising nitrate).
 - **Missing artifacts**: `lifespan` trains classifiers and anomaly models on startup
   (`AQUASENTINEL_SKIP_TRAIN=1` disables it, used by tests). A missing anomaly model degrades to
   `is_anomaly: False` with an explicit reason instead of an error.

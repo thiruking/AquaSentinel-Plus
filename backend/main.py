@@ -38,7 +38,7 @@ from classifier import classify_reading
 from data_loader import load_for_training
 from model_training import train_and_evaluate
 from recommendations import get_recommendations
-from species_config import PARAMETERS, SEED
+from species_config import PARAMETERS, SEED, SPECIES_PROFILES
 
 logger = logging.getLogger("aquasentinel")
 logging.basicConfig(level=logging.INFO)
@@ -181,16 +181,30 @@ def _load_leaderboard() -> dict | None:
 
 
 def ensure_artifacts() -> None:
-    """Train classifiers and anomaly models if artifacts are missing."""
+    """Train classifiers and anomaly models if artifacts are missing.
+
+    The checks are independent: training the classifiers (``model_training.py`` or
+    ``evaluate.py --models``) used to satisfy the old early return, so the per-species
+    Isolation Forests were never built and every reading reported
+    "Anomaly model not trained yet." without anyone noticing.
+    """
     if os.environ.get("AQUASENTINEL_SKIP_TRAIN") == "1":
         return
     directory = model_dir()
-    if (directory / "best_model.pkl").is_file() and (directory / "leaderboard.json").is_file():
+    have_classifier = (directory / "best_model.pkl").is_file() and (
+        directory / "leaderboard.json"
+    ).is_file()
+    have_anomaly = all(
+        (directory / f"anomaly_{species}.pkl").is_file() for species in SPECIES_PROFILES
+    )
+    if have_classifier and have_anomaly:
         return
     frame = load_for_training("synthetic", seed=SEED)
     logger.info("Training missing model artifacts in %s ...", directory)
-    train_and_evaluate(frame, output_dir=directory, seed=SEED)
-    train_anomaly_detectors(frame, output_dir=directory, seed=SEED)
+    if not have_classifier:
+        train_and_evaluate(frame, output_dir=directory, seed=SEED)
+    if not have_anomaly:
+        train_anomaly_detectors(frame, output_dir=directory, seed=SEED)
 
 
 def _now() -> str:
@@ -257,14 +271,48 @@ def _sample_reading(species: str, rng: np.random.Generator) -> dict:
     return reading
 
 
+def _seed_history(
+    species: str, rng: np.random.Generator, count: int = 12, drift: dict | None = None
+) -> list[dict]:
+    """A gentle random walk around the species centre, used to seed the demo ponds.
+
+    Independent draws (the earlier behaviour) gave the demo noisy four-point slopes, so
+    a pond could open in Moderate with a Pollution Index of 0 just because a noisy slope
+    happened to point at a bound. A walk keeps the opening state readable, and ``drift``
+    lets one pond deteriorate on purpose so the trend section has something real to show.
+    """
+    from species_config import get_species_range
+
+    values = {}
+    for parameter in PARAMETERS:
+        low, high = get_species_range(species, parameter)
+        width = max(high - low, 1e-6)
+        values[parameter] = (low + high) / 2.0 + rng.normal(0.0, 0.10 * width)
+
+    history = []
+    for _ in range(count):
+        reading = {}
+        for parameter in PARAMETERS:
+            low, high = get_species_range(species, parameter)
+            width = max(high - low, 1e-6)
+            values[parameter] += rng.normal(0.0, 0.04 * width)
+            if drift and parameter in drift:
+                values[parameter] += drift[parameter] * width
+            reading[parameter] = round(max(0.0, float(values[parameter])), 3)
+        history.append(reading)
+    return history
+
+
 def seed_demo_state() -> None:
     """Seed 12 readings per demo pond once per process."""
     if any(HISTORY.values()):
         return
     rng = np.random.default_rng(SEED)
-    for pond in PONDS.values():
-        for _ in range(12):
-            reading = _sample_reading(pond["species"], rng)
+    # One pond per story: stable shrimp, tilapia with rising ammonia, carp with rising nitrate.
+    plans = [None, {"ammonia": 0.04}, {"nitrate": 0.04}]
+    for pond, drift in zip(PONDS.values(), plans):
+        readings = _seed_history(pond["species"], rng, drift=drift)
+        for reading in readings:
             result = classify_reading(reading, pond["species"], _history_with_current(pond["id"], reading), model_dir())
             _store(pond["id"], reading, result)
 
