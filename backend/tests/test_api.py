@@ -320,3 +320,24 @@ def test_csv_header_and_row_count(client, auth):
 
 def test_csv_unknown_pond_is_404(client, auth):
     assert client.get("/api/report/csv/pond_z", headers=auth).status_code == 404
+
+
+# ----------------------------------------------------------------- seeding
+
+
+def test_seeded_history_is_backdated_half_an_hour_apart():
+    """Twelve identical timestamps made the demo chart look broken."""
+    import main
+
+    for entries in main.HISTORY.values():
+        entries.clear()
+    main.seed_demo_state()
+
+    for pond_id, entries in main.HISTORY.items():
+        stamps = [datetime.fromisoformat(entry["timestamp"]) for entry in entries]
+        assert len(stamps) == main.SEED_HISTORY_COUNT, pond_id
+        assert stamps == sorted(stamps), pond_id
+        span = stamps[-1] - stamps[0]
+        assert span == timedelta(minutes=30 * (main.SEED_HISTORY_COUNT - 1))
+    assert main.ALERTS, "the drifting ponds must raise alerts"
+    assert all(alert["timestamp"] for alert in main.ALERTS)

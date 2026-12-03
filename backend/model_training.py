@@ -34,10 +34,9 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.utils.class_weight import compute_sample_weight
-from xgboost import XGBClassifier
 
 from data_loader import load_for_training
+from estimators import BalancedXGBClassifier
 from preprocessing import prepare_data
 from species_config import SEED
 
@@ -54,7 +53,7 @@ def build_models(seed: int = SEED) -> dict:
             random_state=seed,
             n_jobs=-1,
         ),
-        "XGBoost": XGBClassifier(
+        "XGBoost": BalancedXGBClassifier(
             n_estimators=200,
             max_depth=5,
             learning_rate=0.1,
@@ -80,9 +79,11 @@ def build_models(seed: int = SEED) -> dict:
 
 
 def _fit(model, x, y):
-    if model.__class__.__name__ == "XGBClassifier":
-        weights = compute_sample_weight("balanced", y)
-        return model.fit(x, y, sample_weight=weights)
+    """Fit an estimator; class weighting lives in the estimator itself.
+
+    ``BalancedXGBClassifier`` injects balanced sample weights in ``fit``, so the
+    CV pipeline and the final fit train the same model.
+    """
     return model.fit(x, y)
 
 

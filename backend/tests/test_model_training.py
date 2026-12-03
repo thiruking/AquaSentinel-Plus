@@ -60,3 +60,56 @@ def test_per_class_metrics_are_present(trained):
     assert set(summary["per_class_metrics"]) == {"Critical", "Moderate", "Safe"}
     for metrics in summary["per_class_metrics"].values():
         assert {"precision", "recall", "f1", "support"}.issubset(metrics)
+
+
+def test_xgboost_is_the_balanced_variant():
+    """Selection must compare the weighted model that is actually served."""
+    from estimators import BalancedXGBClassifier
+    from model_training import build_models
+
+    assert isinstance(build_models()["XGBoost"], BalancedXGBClassifier)
+
+
+def test_balanced_xgboost_pickles_under_a_stable_module(tmp_path):
+    """Training runs as ``__main__``; the API loads the pickle from uvicorn.
+
+    A class defined in ``model_training.py`` was pickled as ``__main__`` and the
+    API then failed at startup with ``Can't get attribute
+    'BalancedXGBClassifier' on <module 'uvicorn.__main__'>``.
+    """
+    import joblib
+
+    from estimators import BalancedXGBClassifier
+
+    assert BalancedXGBClassifier.__module__ == "estimators"
+    path = tmp_path / "model.pkl"
+    joblib.dump(BalancedXGBClassifier(n_estimators=2, n_jobs=1), path)
+    assert type(joblib.load(path)).__module__ == "estimators"
+
+
+def test_balanced_xgboost_supplies_weights_inside_fit(monkeypatch):
+    """``cross_val_score`` passes no weights, so ``fit`` has to add them."""
+    import numpy as np
+    from sklearn.utils.class_weight import compute_sample_weight
+    from xgboost import XGBClassifier
+
+    from model_training import BalancedXGBClassifier
+
+    captured = {}
+
+    def fake_fit(self, X, y, sample_weight=None, **kwargs):
+        captured["sample_weight"] = sample_weight
+        return self
+
+    monkeypatch.setattr(XGBClassifier, "fit", fake_fit)
+
+    x = np.zeros((4, 2))
+    y = np.array([0, 0, 1, 2])
+
+    BalancedXGBClassifier().fit(x, y)
+    assert captured["sample_weight"] is not None, "fit must inject balanced weights"
+    assert captured["sample_weight"].tolist() == compute_sample_weight("balanced", y).tolist()
+
+    explicit = np.array([1.0, 2.0, 3.0, 4.0])
+    BalancedXGBClassifier().fit(x, y, sample_weight=explicit)
+    assert captured["sample_weight"] is explicit, "an explicit weight vector must be respected"

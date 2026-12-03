@@ -40,6 +40,7 @@ only module that combines signals; `main` never computes a verdict itself.
 | `data_loader.py` | one entry point for data | `load_dataset`, `load_real_dataset` | guess units or columns |
 | `preprocessing.py` | leakage-free split + scaling | `prepare_data`, `build_features` | fit on the test split |
 | `model_training.py` | 5 models, CV selection, artifacts | `train_and_evaluate`, `build_models` | select on the hold-out set |
+| `estimators.py` | estimator subclasses used by CV and the served model | `BalancedXGBClassifier` | live under `__main__` (pickle portability) |
 | `anomaly_detector.py` | per-species Isolation Forest | `train_anomaly_detectors`, `detect_anomaly` | fail when an artifact is missing |
 | `trend_analysis.py` | gradual drift | `analyze_trend` | warn without ≥3 readings |
 | `recommendations.py` | corrective actions | `get_recommendations` | invent a cause not in the contributions |

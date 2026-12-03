@@ -106,6 +106,10 @@ HISTORY: dict[str, list[dict]] = {pond_id: [] for pond_id in PONDS}
 ALERTS: list[dict] = []
 _alert_sequence = 0
 
+# Twelve seeded readings per pond, half an hour apart, so the demo chart and the
+# CSV export show a plausible time series instead of twelve identical timestamps.
+SEED_HISTORY_COUNT = 12
+
 
 class LoginRequest(BaseModel):
     email: str
@@ -211,7 +215,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _create_alert(pond: dict, result: dict) -> None:
+def _create_alert(pond: dict, result: dict, timestamp: str | None = None) -> None:
     global _alert_sequence
     _alert_sequence += 1
     ALERTS.insert(
@@ -223,22 +227,22 @@ def _create_alert(pond: dict, result: dict) -> None:
             "classification": result["final_classification"],
             "pollution_index": result["pollution_index"],
             "message": result["explanation"],
-            "timestamp": _now(),
+            "timestamp": timestamp or _now(),
             "read": False,
         },
     )
 
 
-def _store(pond_id: str, reading: dict, result: dict) -> dict:
+def _store(pond_id: str, reading: dict, result: dict, timestamp: str | None = None) -> dict:
     entry = {
         "id": len(HISTORY[pond_id]) + 1,
-        "timestamp": _now(),
+        "timestamp": timestamp or _now(),
         "reading": reading,
         "result": result,
     }
     HISTORY[pond_id].append(entry)
     if result["final_classification"] != "Safe":
-        _create_alert(PONDS[pond_id], result)
+        _create_alert(PONDS[pond_id], result, timestamp)
     return entry
 
 
@@ -310,11 +314,18 @@ def seed_demo_state() -> None:
     rng = np.random.default_rng(SEED)
     # One pond per story: stable shrimp, tilapia with rising ammonia, carp with rising nitrate.
     plans = [None, {"ammonia": 0.04}, {"nitrate": 0.04}]
+    started = datetime.now(timezone.utc) - timedelta(minutes=30 * (SEED_HISTORY_COUNT - 1))
     for pond, drift in zip(PONDS.values(), plans):
-        readings = _seed_history(pond["species"], rng, drift=drift)
-        for reading in readings:
-            result = classify_reading(reading, pond["species"], _history_with_current(pond["id"], reading), model_dir())
-            _store(pond["id"], reading, result)
+        readings = _seed_history(pond["species"], rng, count=SEED_HISTORY_COUNT, drift=drift)
+        for step, reading in enumerate(readings):
+            stamp = (started + timedelta(minutes=30 * step)).isoformat(timespec="seconds")
+            result = classify_reading(
+                reading,
+                pond["species"],
+                _history_with_current(pond["id"], reading),
+                model_dir(),
+            )
+            _store(pond["id"], reading, result, timestamp=stamp)
 
 
 # ---------------------------------------------------------------- auth helpers

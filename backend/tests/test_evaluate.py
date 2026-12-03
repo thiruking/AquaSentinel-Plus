@@ -155,6 +155,17 @@ def test_evaluation_never_overwrites_the_served_artifacts(monkeypatch, tmp_path)
     assert seen[0].parent != tmp_path, "artifacts are never written beside the report"
 
 
+def test_class_distribution_uses_the_requested_label_noise():
+    """``_measure`` used to ignore its ``label_noise`` argument."""
+    from evaluate import _measure
+
+    noisy, clean = _measure("synthetic", None, 42, 0.06)
+    assert noisy["counts"] != clean["counts"], "6% flipping must change the label counts"
+
+    plain, _ = _measure("synthetic", None, 42, 0.0)
+    assert plain["counts"] == clean["counts"], "0% noise must reproduce the clean counts"
+
+
 def test_ceiling_only_refresh_rewrites_the_report(report):
     summary, output = report
     refreshed = refresh_ceiling(seed=summary["seeds"][0], output_dir=output)

@@ -41,6 +41,11 @@ from species_config import SEED
 
 RESULTS_DIR = Path("results")
 
+#: Label noise used by the generator and by the ceiling calculation below. Kept
+#: in one place so the report cannot describe a different noise level from the
+#: one the models were trained on.
+LABEL_NOISE = 0.06
+
 
 def _class_distribution(frame, label_column: str = "label") -> dict:
     counts = frame[label_column].value_counts().to_dict()
@@ -109,7 +114,7 @@ def _noise_ceiling(distribution: dict, label_noise: float, clean: dict | None = 
 
 def _measure(source: str, path: str | None, seed: int, label_noise: float) -> tuple[dict, dict | None]:
     """Return the observed class distribution and, for synthetic data, the clean one."""
-    observed_frame = load_dataset(source=source, path=path, seed=seed)
+    observed_frame = load_dataset(source=source, path=path, seed=seed, label_noise=label_noise)
     observed = _class_distribution(observed_frame)
     if source != "synthetic":
         return observed, None
@@ -348,7 +353,9 @@ def run_evaluation(
         if scratch:
             scratch.cleanup()
 
-    distribution, clean = _measure(source, path, seeds[-1], 0.06)
+    # Same seed as ``best_run`` so the ceiling describes the split whose
+    # per-class metrics are printed below it.
+    distribution, clean = _measure(source, path, seeds[0], LABEL_NOISE)
 
     best_run = runs[0]
     report = {
@@ -362,7 +369,7 @@ def run_evaluation(
         "cv_method": best_run["cv_method"],
         "accuracy_guard": ACCURACY_GUARD,
         "class_distribution": distribution,
-        "ceiling": _noise_ceiling(distribution, 0.06, clean),
+        "ceiling": _noise_ceiling(distribution, LABEL_NOISE, clean),
         "aggregated": _aggregate(runs),
         "best": {
             "model": best_run["best_model"],
@@ -408,9 +415,9 @@ def refresh_ceiling(
         raise FileNotFoundError(f"No report at {metrics_path}; run evaluate.py first")
 
     report = json.loads(metrics_path.read_text(encoding="utf-8"))
-    distribution, clean = _measure(source, path, seed, 0.06)
+    distribution, clean = _measure(source, path, seed, LABEL_NOISE)
     report["class_distribution"] = distribution
-    report["ceiling"] = _noise_ceiling(distribution, 0.06, clean)
+    report["ceiling"] = _noise_ceiling(distribution, LABEL_NOISE, clean)
     report["ceiling_refreshed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     report["ceiling_seed"] = seed
 
