@@ -144,6 +144,22 @@ def test_species_and_metrics_endpoints(client):
     assert "leaderboard" in metrics and "best_model" in metrics
 
 
+def test_species_ranges_match_the_configuration(client):
+    """The dashboard builds its demo scenarios from this endpoint, so it must
+    agree with species_config exactly (no second copy of the table)."""
+    from species_config import PARAMETERS, SPECIES_PROFILES
+
+    for species_id, profile in SPECIES_PROFILES.items():
+        body = client.get(f"/api/species/{species_id}/ranges").json()
+        assert body["id"] == species_id
+        assert body["label"] == profile["label"]
+        assert set(body["ranges"]) == set(PARAMETERS)
+        for parameter, (low, high) in profile["ranges"].items():
+            assert body["ranges"][parameter] == {"min": low, "max": high}
+
+    assert client.get("/api/species/unknown/ranges").status_code == 404
+
+
 def test_security_headers_present(client):
     response = client.get("/api/health")
     assert response.headers["X-Content-Type-Options"] == "nosniff"
@@ -253,8 +269,9 @@ def test_trend_sees_the_reading_being_judged(client, auth):
     main.HISTORY["pond_b"].clear()
     base = {"ph": 8.0, "do": 6.5, "nitrate": 10.0, "turbidity": 30.0,
             "temperature": 28.0, "salinity": 5.0}
-    # Tilapia ammonia range is 0-0.10; rise steadily towards the upper bound.
-    for ammonia in (0.010, 0.035, 0.060):
+    # Tilapia ammonia range is 0-0.10; rise steadily towards the upper bound,
+    # ending inside the outer quarter where the drift warning applies.
+    for ammonia in (0.010, 0.045, 0.080):
         response = client.post(
             "/api/predict",
             json={"pond_id": "pond_b", **base, "ammonia": ammonia},
@@ -262,7 +279,7 @@ def test_trend_sees_the_reading_being_judged(client, auth):
         )
         assert response.status_code == 200
         body = response.json()
-        if ammonia == 0.060:
+        if ammonia == 0.080:
             assert body["trend_warnings"], body
             assert any("ammonia" in warning for warning in body["trend_warnings"])
             assert body["final_classification"] != "Safe"

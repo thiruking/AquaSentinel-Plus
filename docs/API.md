@@ -57,6 +57,27 @@ Derived from `models/leaderboard.json`, never hard-coded:
 [ { "id": "shrimp", "label": "Shrimp (P. vannamei)" }, ... ]
 ```
 
+### `GET /api/species/{species_id}/ranges` - no auth
+
+The species' safe ranges, used by the dashboard to build the one-click demo scenarios so the seven
+numbers are not copied into JavaScript. `404` for an unknown species.
+
+```json
+{
+  "id": "shrimp",
+  "label": "Shrimp (P. vannamei)",
+  "ranges": {
+    "ph": { "min": 7.5, "max": 8.5 },
+    "do": { "min": 5.0, "max": 8.0 },
+    "ammonia": { "min": 0.0, "max": 0.05 },
+    "nitrate": { "min": 0.0, "max": 20.0 },
+    "turbidity": { "min": 25.0, "max": 45.0 },
+    "temperature": { "min": 26.0, "max": 33.0 },
+    "salinity": { "min": 10.0, "max": 30.0 }
+  }
+}
+```
+
 ### `GET /api/model/metrics`
 
 The full `leaderboard.json`: `best_model`, `dataset_size`, `n_train`, `n_test`, `cv_method`,

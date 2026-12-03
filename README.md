@@ -54,6 +54,9 @@ frontend/index.html     single-file dashboard (vanilla JS + Chart.js from cdnjs,
 docs/ARCHITECTURE.md    layers, module contracts, request path, invariants
 docs/API.md             endpoint reference, payloads, error codes, curl walkthrough
 docs/DATA_NOTES.md      data provenance, label circularity, real-data cleaning contract
+docs/DEMO_SCRIPT.md     six-minute judge walkthrough + the Q&A defence
+docs/JUDGE_ONE_PAGER.md printable one-page summary (problem, method, results, limits)
+docs/RUN_REPORT.md      recorded end-to-end browser run, with the downloaded CSV in docs/samples/
 scripts/                frontend checks and live API smoke test
 results/                generated evaluation output (git-ignored)
 ```

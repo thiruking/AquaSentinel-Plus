@@ -53,6 +53,15 @@ def test_accepts_history_items_with_a_reading_key():
     assert any("ammonia" in warning for warning in result["warnings"])
 
 
+def test_mid_range_reading_is_not_flagged_after_a_spike():
+    """A crash reading followed by a healthy one is a steep slope, but the
+    healthy value sits in the middle of the safe band: that is not a drift
+    towards a limit, and calling it one would make every recovery look like a
+    new problem."""
+    result = analyze_trend(_series([0.010, 0.020, 0.090, 0.020, 0.025]), "shrimp")
+    assert result["warnings"] == []
+
+
 def test_downward_drift_towards_the_lower_bound():
     keys = {
         "ph": 8.0,

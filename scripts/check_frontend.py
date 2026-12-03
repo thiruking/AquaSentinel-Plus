@@ -66,6 +66,12 @@ def static_checks() -> tuple[list[tuple[str, bool, str]], bool]:
         ("never calls /api/simulate", "/api/simulate" not in source, ""),
         ("skip link present", 'class="skip"' in html, ""),
         ("login dialog present", 'id="loginDialog"' in html, ""),
+        (
+            "three demo scenarios present",
+            all(f'data-scenario="{name}"' in html for name in ("healthy", "spike", "crash")),
+            "",
+        ),
+        ("scenarios use the species ranges endpoint", "/api/species/" in source and "/ranges" in source, ""),
     ]
     return checks, syntax_ok
 
@@ -108,6 +114,12 @@ def render_checks(url: str) -> list[tuple[str, bool, str]] | None:
             health_text or "empty",
         ),
         ("pond grid awaits sign-in", "Sign in to load pond status" in dom, ""),
+        (
+            "demo scenarios render disabled before sign-in",
+            len(re.findall(r'data-scenario="[a-z]+"', dom)) == 3
+            and 'data-scenario="healthy" disabled' in dom,
+            str(len(re.findall(r'data-scenario="[a-z]+"', dom))),
+        ),
     ]
 
 

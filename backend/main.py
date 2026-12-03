@@ -422,6 +422,27 @@ def species():
     return list_species()
 
 
+@app.get("/api/species/{species_id}/ranges")
+def species_ranges(species_id: str):
+    """Safe ranges for one species, so the dashboard can build demo scenarios.
+
+    Public like ``/api/species``: these are the documented assumptions in
+    ``species_config`` and carry no user data. Returning them keeps the seven
+    numbers in one place instead of copying the table into the JavaScript.
+    """
+    profile = SPECIES_PROFILES.get(species_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Unknown species")
+    return {
+        "id": species_id,
+        "label": profile["label"],
+        "ranges": {
+            parameter: {"min": low, "max": high}
+            for parameter, (low, high) in profile["ranges"].items()
+        },
+    }
+
+
 @app.get("/api/ponds")
 def ponds(user: dict = Depends(current_user)):
     items = []

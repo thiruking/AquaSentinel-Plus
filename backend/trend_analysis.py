@@ -3,8 +3,10 @@
 A trend needs at least three readings. For every parameter the slope of a
 least-squares line is compared with a threshold of 3% of that parameter's
 species range width per step, and a warning is raised only when the current
-value is still inside the range but within half a range width of the bound it
-is moving towards. This catches slow deterioration before a limit is crossed.
+value is still inside the range but in the outer quarter of that range, i.e.
+genuinely approaching the bound it is moving towards. This catches slow
+deterioration before a limit is crossed without crying wolf while the reading
+is still near the middle of the safe band.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ import numpy as np
 from species_config import PARAMETERS, get_species_range
 
 RATE_FRACTION = 0.03
-BOUNDARY_FRACTION = 0.5
+BOUNDARY_FRACTION = 0.25
 MIN_READINGS = 3
 
 

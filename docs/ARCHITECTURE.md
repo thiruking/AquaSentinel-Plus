@@ -61,7 +61,9 @@ only module that combines signals; `main` never computes a verdict itself.
 5. **Anomaly** — the species' Isolation Forest scores the raw 7-vector.
 6. **Trend** — the last 6 readings **including the current one**; per parameter the least-squares
    slope must exceed 3% of the range width per step *and* the current value must sit inside the
-   range within half a width of the bound it approaches.
+   outer quarter of the safe range, i.e. genuinely approaching the bound it moves towards. A value
+   near the middle of the band is never reported as a drift (that zone was half a width and flagged
+   ordinary readings as trends).
 7. **Fusion** — start from the PI band; if an anomaly **or** any trend warning fires, escalate
    exactly one level. Never downgrade, never skip a level.
 8. **Explain + act** — top contributors by share drive the explanation text and at most three

@@ -193,6 +193,13 @@
             <option value="farmer">Farmer</option>
           </select>
         </div>
+        <div class="row" id="scenarioRow" style="margin-bottom:10px">
+          <span class="note">Demo scenario:</span>
+          <button type="button" class="ghost" data-scenario="healthy" disabled>Healthy water</button>
+          <button type="button" class="ghost" data-scenario="spike" disabled>Ammonia spike</button>
+          <button type="button" class="ghost" data-scenario="crash" disabled>Pond crash</button>
+          <span class="note" id="scenarioNote">One click sets all seven values for the selected pond and runs it.</span>
+        </div>
         <div id="sliders"></div>
         <div class="row" style="margin-top:18px">
           <button type="button" id="predictBtn">Predict</button>
@@ -309,6 +316,9 @@ function setSignedIn(signedIn) {
   $("loginBtn").textContent = signedIn ? "Signed in" : "Sign in";
   $("predictBtn").disabled = !signedIn;
   $("csvBtn").disabled = !signedIn;
+  document.querySelectorAll("#scenarioRow button[data-scenario]").forEach((button) => {
+    button.disabled = !signedIn;
+  });
 }
 
 /* ---------- club colours ---------- */
@@ -376,6 +386,7 @@ async function loadPonds() {
           '<span class="status ' + statusClass(band) + '">' + band + "</span>"
         : '<p class="note">No readings yet.</p>');
     grid.appendChild(card);
+    pondSpecies[pond.id] = pond.species;
 
     const option = document.createElement("option");
     option.value = pond.id;
@@ -416,6 +427,79 @@ function readingFromSliders() {
   }
   return reading;
 }
+
+/* ---------- demo scenarios ---------- */
+// Each scenario is expressed as a fraction of the species' safe-range width, so
+// the same three buttons work for shrimp, tilapia and carp without hard-coding
+// any safe range here: the numbers come from /api/species/{id}/ranges.
+// Measured against the seeded demo ponds: Safe / Moderate / Critical, in that order.
+const SCENARIOS = {
+  healthy: { key: null, offset: 0, label: "healthy water" },          // range midpoint: PI 0, no drift
+  spike: { key: "ammonia", offset: 1.2, label: "ammonia spike" },     // one parameter, 1.2 widths past the limit: PI ~30
+  crash: { key: null, offset: 1.0, label: "pond crash" },             // everything past the limit: PI ~95
+};
+const rangeCache = {};
+const pondSpecies = {};
+
+async function speciesRanges(species) {
+  if (!rangeCache[species]) {
+    const data = await (await api("/api/species/" + species + "/ranges")).json();
+    rangeCache[species] = data.ranges;
+  }
+  return rangeCache[species];
+}
+
+function roundToStep(value, step) {
+  const decimals = (String(step).split(".")[1] || "").length;
+  return Number(value.toFixed(decimals));
+}
+
+function scenarioValues(ranges, scenario) {
+  const values = {};
+  for (const param of PARAMS) {
+    const range = ranges[param.key];
+    const width = Math.max(range.max - range.min, 1e-6);
+    // Start from the midpoint of the safe range, then push the parameter(s)
+    // this scenario is about past a limit. Dissolved oxygen fails low.
+    let raw = (range.min + range.max) / 2;
+    if (scenario.key === param.key) {
+      raw = range.max + scenario.offset * width;
+    } else if (scenario.key === null && scenario.offset > 0) {
+      raw = param.key === "do"
+        ? range.min - scenario.offset * width
+        : range.max + scenario.offset * width;
+    }
+    values[param.key] = roundToStep(Math.min(param.max, Math.max(param.min, raw)), param.step);
+  }
+  return values;
+}
+
+function setSliders(values) {
+  for (const [key, value] of Object.entries(values)) {
+    const input = $("slider-" + key);
+    input.value = value;
+    input.dispatchEvent(new Event("input"));
+  }
+}
+
+async function applyScenario(name) {
+  const species = pondSpecies[$("pondSelect").value];
+  if (!species) return;
+  const scenario = SCENARIOS[name];
+  try {
+    $("whatifError").textContent = "";
+    const ranges = await speciesRanges(species);
+    setSliders(scenarioValues(ranges, scenario));
+    $("scenarioNote").textContent = "Loaded " + scenario.label + " for " + species + " — running it now.";
+    $("predictBtn").click();
+  } catch (error) {
+    $("whatifError").textContent = error.message;
+  }
+}
+
+document.querySelectorAll("#scenarioRow button[data-scenario]").forEach((button) => {
+  button.addEventListener("click", () => applyScenario(button.dataset.scenario));
+});
 
 $("pondSelect").addEventListener("change", (event) => {
   currentPond = event.target.value;

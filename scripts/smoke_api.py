@@ -114,6 +114,13 @@ def main() -> int:
     species = client.get("/api/species").json()
     check("species endpoint lists three", [item["id"] for item in species] == ["shrimp", "tilapia", "carp"])
 
+    ranges = client.get("/api/species/shrimp/ranges")
+    check("species ranges are served for the demo scenarios",
+          ranges.status_code == 200 and set(ranges.json()["ranges"]) == {
+              "ph", "do", "ammonia", "nitrate", "turbidity", "temperature", "salinity"},
+          ranges.text[:120])
+    check("unknown species ranges are 404", client.get("/api/species/nope/ranges").status_code == 404)
+
     failures = [item for item in checks if not item[1]]
     for name, ok, detail in checks:
         print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  [{detail}]" if detail and not ok else ""))
