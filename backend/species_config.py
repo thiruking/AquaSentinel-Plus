@@ -85,6 +85,22 @@ SPECIES_PROFILES = {
 }
 
 
+# Candidate source-column names for a real CSV, matched case-insensitively.
+# The loader takes the first candidate that exists in the uploaded file.
+REAL_COLUMN_MAPPING = {
+    "ph": ("ph", "pH", "PH", "p_h"),
+    "do": ("do", "DO", "dissolved_oxygen", "dissolved oxygen", "oxygen"),
+    "ammonia": ("ammonia", "Ammonia", "nh3", "NH3", "ammonia_n"),
+    "nitrate": ("nitrate", "Nitrate", "no3", "NO3"),
+    "turbidity": ("turbidity", "Turbidity", "ntu", "NTU"),
+    "temperature": ("temperature", "Temperature", "temp", "water_temperature"),
+    "salinity": ("salinity", "Salinity", "ppt", "salt"),
+}
+
+# Used when a real CSV has no species column; reported in DATA_NOTES.md.
+REAL_DEFAULT_SPECIES = "shrimp"
+
+
 def list_species() -> list[dict[str, str]]:
     """Return ``[{"id": ..., "label": ...}]`` in a stable order."""
     return [
