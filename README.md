@@ -82,8 +82,17 @@ Evaluate and test:
 ```bash
 cd backend
 python evaluate.py                # results/metrics.json + results/summary.md + figures
+python evaluate.py --ceiling-only # refresh the class distribution and noise ceiling only
 python -m pytest -q               # full suite
 python -m pytest --cov=. --cov-report=term-missing
+```
+
+Frontend checks (from the repository root; `--render` needs the API and static server running):
+
+```bash
+python scripts/check_frontend.py            # node --check + structural invariants
+python scripts/check_frontend.py --render   # also inspects the DOM in headless Edge/Chrome
+python scripts/smoke_api.py                 # 25 live endpoint checks against :8000
 ```
 
 ## API
