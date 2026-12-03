@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaSentinel+ — pond water-quality decision support</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"
+        integrity="sha384-DhxhYObIMeMNGyAG7iK11OHzBIKyEIeRL0ad1iFPAOwZB8iirUlTT0O/WJJUk8+o"
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<style>
+  :root{
+    --ink:#0a1f24; --ink-2:#123137; --sea:#0f6b63; --sea-2:#0b8578;
+    --sand:#f4f0e6; --paper:#fbf9f4; --line:#d8d2c4;
+    --amber:#c47a17; --coral:#b8402a; --safe:#1f7a4d; --muted:#5c6b6e;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--sand);color:var(--ink);font:16px/1.6 var(--sans)}
+  h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.15;margin:0 0 .4em}
+  h1{font-size:clamp(2.1rem,5vw,3.6rem);letter-spacing:-.02em}
+  h2{font-size:clamp(1.5rem,2.6vw,2.1rem)}
+  h3{font-size:1.1rem}
+  p{margin:0 0 1em;max-width:66ch}
+  a{color:var(--sea)}
+  :focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+  .skip{position:absolute;left:-999px}
+  .skip:focus{left:16px;top:8px;z-index:99;background:#fff;padding:8px 14px;border:2px solid var(--ink)}
+  .wrap{width:min(1180px,92vw);margin-inline:auto}
+
+  header.top{position:sticky;top:0;z-index:20;background:var(--ink);color:#eef3f1;border-bottom:3px solid var(--sea-2)}
+  .top .wrap{display:flex;align-items:center;gap:24px;min-height:62px;flex-wrap:wrap}
+  .brand{font-family:var(--serif);font-size:1.25rem;letter-spacing:.01em;margin-right:auto}
+  .brand b{color:#7fd9c9}
+  nav.tabs{display:flex;gap:4px;flex-wrap:wrap}
+  nav.tabs a{color:#cfe0dd;text-decoration:none;font-size:.82rem;letter-spacing:.06em;text-transform:uppercase;padding:8px 10px;border-radius:3px}
+  nav.tabs a:hover,nav.tabs a:focus-visible{background:var(--ink-2);color:#fff}
+  .health{font:600 .75rem/1 var(--mono);color:#7fd9c9;border:1px solid #2b4d50;padding:6px 8px;border-radius:3px}
+
+  .hero{background:linear-gradient(160deg,var(--ink) 0%,#0d2e33 55%,#0f4a47 100%);color:#eaf2ef;padding:clamp(48px,9vw,96px) 0 64px;position:relative;overflow:hidden}
+  .hero::after{content:"";position:absolute;right:-80px;bottom:-120px;width:420px;height:420px;border:1px solid rgba(127,217,201,.25);border-radius:50%}
+  .hero::before{content:"";position:absolute;right:40px;bottom:-40px;width:260px;height:260px;border:1px solid rgba(127,217,201,.18);border-radius:50%}
+  .hero p{color:#bcd3cf;font-size:1.05rem}
+  .kicker{font:600 .74rem/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#7fd9c9;margin-bottom:18px}
+  .hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+
+  button,.btn{font:600 .9rem/1 var(--sans);border:1px solid var(--ink);background:var(--ink);color:#fff;padding:12px 18px;border-radius:3px;cursor:pointer}
+  button:hover{background:var(--sea)}
+  button.ghost,.btn.ghost{background:transparent;color:var(--ink);border-color:var(--ink)}
+  .hero button{border-color:#7fd9c9;background:#7fd9c9;color:var(--ink)}
+  .hero button.ghost{background:transparent;color:#dff2ee;border-color:#4d7a78}
+  button:disabled{opacity:.55;cursor:not-allowed}
+
+  section{padding:clamp(44px,6vw,72px) 0;border-bottom:1px solid var(--line)}
+  .section-head{display:flex;align-items:baseline;gap:16px;margin-bottom:28px}
+  .section-head .num{font:600 .8rem/1 var(--mono);color:var(--sea);border:1px solid var(--line);padding:6px 8px;border-radius:3px}
+
+  .grid{display:grid;gap:22px}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+
+  .card{background:var(--paper);border:1px solid var(--line);border-top:3px solid var(--ink);padding:22px}
+  .card h3{margin-bottom:6px}
+  .card .meta{font:600 .72rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .status{display:inline-block;font:700 .72rem/1 var(--mono);letter-spacing:.1em;padding:6px 9px;border-radius:2px;color:#fff;margin-top:10px}
+  .Safe{background:var(--safe)} .Moderate{background:var(--amber)} .Critical{background:var(--coral)} .Unknown{background:#6b7678}
+  .fig{font:700 2.2rem/1 var(--mono);letter-spacing:-.03em;margin:8px 0 2px}
+
+  .panel{background:var(--paper);border:1px solid var(--line);padding:clamp(18px,3vw,30px)}
+  .slider-row{display:grid;grid-template-columns:120px 1fr 92px;align-items:center;gap:14px;padding:8px 0;border-bottom:1px dotted var(--line)}
+  .slider-row:last-of-type{border-bottom:0}
+  .slider-row label{font-weight:600;font-size:.9rem}
+  .slider-row output{font:600 .9rem/1 var(--mono);text-align:right}
+  input[type=range]{width:100%;accent-color:var(--sea)}
+  .result{margin-top:22px;border-left:4px solid var(--sea);padding:14px 18px;background:#f0f6f3}
+  .result.crit{border-color:var(--coral);background:#fbeeea}
+  .result.mod{border-color:var(--amber);background:#faf3e4}
+  .result p{margin:.4em 0}
+  .badge{display:inline-block;font:700 .72rem/1 var(--mono);padding:5px 8px;border:1px solid currentColor;border-radius:2px;margin-right:6px}
+
+  table{width:100%;border-collapse:collapse;font-size:.9rem;background:var(--paper)}
+  caption{text-align:left;font:600 .75rem/1.4 var(--mono);color:var(--muted);padding-bottom:8px;letter-spacing:.05em}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}
+  th{font:600 .72rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:#efeadd}
+  td.n{font-family:var(--mono);text-align:right}
+  tr.best td{background:#e9f4ef;font-weight:600}
+
+  .alerts{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+  .alerts li{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;background:var(--paper);border:1px solid var(--line);padding:12px 14px}
+  .alerts li[data-read="true"]{opacity:.6}
+  .alerts .when{font:600 .72rem/1.4 var(--mono);color:var(--muted)}
+
+  .pipeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;counter-reset:step}
+  .pipe-step{background:var(--paper);border:1px solid var(--line);padding:14px;position:relative}
+  .pipe-step::before{counter-increment:step;content:counter(step,decimal-leading-zero);font:700 .72rem/1 var(--mono);color:var(--sea);display:block;margin-bottom:8px}
+  .pipe-step b{display:block;font-family:var(--serif);font-size:1rem}
+
+  .chart-box{background:var(--paper);border:1px solid var(--line);padding:16px;height:340px;position:relative}
+
+  .error{color:var(--coral);font-weight:600;min-height:1.4em}
+  .note{font-size:.86rem;color:var(--muted)}
+
+  dialog{border:1px solid var(--ink);padding:0;width:min(420px,92vw);background:var(--paper)}
+  dialog::backdrop{background:rgba(6,20,24,.72)}
+  dialog form{padding:26px}
+  .field{display:grid;gap:6px;margin-bottom:14px}
+  .field label{font:600 .78rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .field input{font:1rem/1.4 var(--sans);padding:10px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+  footer{padding:28px 0 48px;font-size:.85rem;color:var(--muted)}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  @media (max-width:640px){.slider-row{grid-template-columns:1fr;gap:6px}.slider-row output{text-align:left}}
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><b>Aqua</b>Sentinel+</div>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#home">Home</a>
+      <a href="#guide">Guide</a>
+      <a href="#ponds">Ponds</a>
+      <a href="#whatif">What-if</a>
+      <a href="#trends">Trends</a>
+      <a href="#leaderboard">Models</a>
+      <a href="#alerts">Alerts</a>
+      <a href="#pipeline">Pipeline</a>
+    </nav>
+    <span class="health" id="health" aria-live="polite">checking API…</span>
+    <button class="ghost" id="loginBtn" type="button" style="padding:8px 12px">Sign in</button>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="home">
+    <div class="wrap">
+      <p class="kicker">Coastal aquaculture · decision support</p>
+      <h1>Seven numbers,<br>one honest verdict.</h1>
+      <p>AquaSentinel+ fuses a species-weighted Pollution Index, five classifiers, per-species anomaly
+         detection and drift analysis into Safe, Moderate or Critical — with the reasoning written out,
+         not hidden.</p>
+      <div class="hero-actions">
+        <button type="button" id="heroStart">Open the dashboard</button>
+        <button type="button" class="ghost" id="heroGuide">Read the pond guide</button>
+      </div>
+      <p class="note" style="margin-top:22px;color:#8fb3ae">Demo account: admin@aquasentinel.demo · demo1234</p>
+    </div>
+  </section>
+
+  <section id="guide">
+    <div class="wrap">
+      <div class="section-head"><span class="num">01</span><h2>Pond Health Guide</h2></div>
+      <div class="grid g2">
+        <div>
+          <p><strong>Will my fish survive?</strong> That depends on how far the water has drifted from the
+             range the species tolerates — not on one reading in isolation. AquaSentinel+ scores every
+             parameter against that species' safe band, weights it, and adds up the damage.</p>
+          <p>The Pollution Index runs 0–100. Below 30 is Safe, 30–59.9 is Moderate, 60 and above is
+             Critical. An anomaly or a drift warning moves the verdict up exactly one level, never down.</p>
+        </div>
+        <dl class="grid" style="margin:0">
+          <div class="card"><dt class="meta">pH</dt><dd style="margin:4px 0 0">Acidity. Shifts quickly after rain or heavy feeding; outside range it stresses gills.</dd></div>
+          <div class="card"><dt class="meta">Dissolved oxygen</dt><dd style="margin:4px 0 0">The first thing to fail at night or after an algal crash. Low DO is an emergency.</dd></div>
+          <div class="card"><dt class="meta">Ammonia</dt><dd style="margin:4px 0 0">Waste from feed and fish. Toxic even at small concentrations; dilution and less feed help.</dd></div>
+          <div class="card"><dt class="meta">Nitrate · turbidity · temperature · salinity</dt><dd style="margin:4px 0 0">Long-term water quality, light penetration, thermal stress and osmotic balance.</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section id="ponds">
+    <div class="wrap">
+      <div class="section-head"><span class="num">02</span><h2>Ponds</h2></div>
+      <div class="grid g3" id="pondGrid"><p class="note">Sign in to load pond status.</p></div>
+    </div>
+  </section>
+
+  <section id="whatif">
+    <div class="wrap">
+      <div class="section-head"><span class="num">03</span><h2>What if the water changed?</h2></div>
+      <div class="panel">
+        <div class="row" style="margin-bottom:8px">
+          <label for="pondSelect" style="font-weight:600">Pond</label>
+          <select id="pondSelect" style="padding:9px;border:1px solid var(--line);background:#fff"></select>
+          <label for="modeSelect" style="font-weight:600;margin-left:12px">Wording</label>
+          <select id="modeSelect" style="padding:9px;border:1px solid var(--line);background:#fff">
+            <option value="technical">Technical</option>
+            <option value="farmer">Farmer</option>
+          </select>
+        </div>
+        <div id="sliders"></div>
+        <div class="row" style="margin-top:18px">
+          <button type="button" id="predictBtn">Predict</button>
+          <button type="button" class="ghost" id="csvBtn">Download CSV</button>
+        </div>
+        <p class="error" id="whatifError" role="alert"></p>
+        <div id="whatifResult" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="trends">
+    <div class="wrap">
+      <div class="section-head"><span class="num">04</span><h2>Pollution Index over time</h2></div>
+      <div class="chart-box"><canvas id="trendChart" aria-label="Pollution Index history chart" role="img"></canvas></div>
+      <p class="note" id="trendNote">History loads after sign-in.</p>
+    </div>
+  </section>
+
+  <section id="leaderboard">
+    <div class="wrap">
+      <div class="section-head"><span class="num">05</span><h2>Model leaderboard</h2></div>
+      <div style="overflow-x:auto"><table id="modelTable"><caption>Generated from models/leaderboard.json — never typed by hand.</caption></table></div>
+      <div id="perClass" style="margin-top:26px"></div>
+    </div>
+  </section>
+
+  <section id="alerts">
+    <div class="wrap">
+      <div class="section-head"><span class="num">06</span><h2>Alerts</h2></div>
+      <ul class="alerts" id="alertList"><li>Sign in to load alerts.</li></ul>
+    </div>
+  </section>
+
+  <section id="pipeline">
+    <div class="wrap">
+      <div class="section-head"><span class="num">07</span><h2>How a reading is judged</h2></div>
+      <div class="pipeline">
+        <div class="pipe-step"><b>Ingest</b>Seven parameters + pond species.</div>
+        <div class="pipe-step"><b>Pollution Index</b>Weighted deviation from safe ranges.</div>
+        <div class="pipe-step"><b>ML check</b>Five classifiers, advisory label.</div>
+        <div class="pipe-step"><b>Anomaly</b>Per-species Isolation Forest.</div>
+        <div class="pipe-step"><b>Trend</b>Slope over recent readings.</div>
+        <div class="pipe-step"><b>Fusion</b>Band + one-level escalation.</div>
+        <div class="pipe-step"><b>Explain</b>Top contributors and actions.</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>AquaSentinel+ · software-first decision support · no IoT hardware. Synthetic evaluation data; labels are
+     derived from the same species ranges as the features, so results are not field validation.</p>
+</footer>
+
+<dialog id="loginDialog" aria-labelledby="loginTitle">
+  <form id="loginForm" method="dialog">
+    <h2 id="loginTitle" style="font-size:1.4rem">Sign in</h2>
+    <div class="field">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username" value="admin@aquasentinel.demo" required>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" value="demo1234" required>
+    </div>
+    <p class="error" id="loginError" role="alert"></p>
+    <div class="row">
+      <button type="submit">Sign in</button>
+      <button type="button" class="ghost" id="loginCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const API_BASE = window.AQUASENTINEL_API_BASE || "http://localhost:8000";
+let token = null;
+let currentPond = "pond_a";
+let chart = null;
+
+const PARAMS = [
+  { key: "ph",          label: "pH",                min: 0,  max: 14, step: 0.1,  value: 7.9 },
+  { key: "do",          label: "Dissolved oxygen",  min: 0,  max: 12, step: 0.1,  value: 6.2, unit: "mg/L" },
+  { key: "ammonia",     label: "Ammonia",           min: 0,  max: 1,  step: 0.01, value: 0.03, unit: "mg/L" },
+  { key: "nitrate",     label: "Nitrate",           min: 0,  max: 40, step: 0.5,  value: 9,    unit: "mg/L" },
+  { key: "turbidity",   label: "Turbidity",         min: 0,  max: 80, step: 1,    value: 33,   unit: "NTU" },
+  { key: "temperature", label: "Temperature",       min: 0,  max: 40, step: 0.5,  value: 28.5, unit: "°C" },
+  { key: "salinity",    label: "Salinity",          min: 0,  max: 40, step: 0.5,  value: 18,   unit: "ppt" }
+];
+
+const $ = (id) => document.getElementById(id);
+
+async function api(path, options = {}) {
+  const headers = Object.assign({}, options.headers);
+  if (token) headers["Authorization"] = "Bearer " + token;
+  if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  const response = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
+  if (response.status === 401) {
+    throw new Error("Not signed in, or the session expired.");
+  }
+  if (!response.ok) {
+    let detail = response.status + " " + response.statusText;
+    try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (_) {}
+    throw new Error(detail);
+  }
+  return response;
+}
+
+/* ---------- club colours ---------- */
+function statusClass(value) {
+  return ["Safe", "Moderate", "Critical"].includes(value) ? value : "Unknown";
+}
+
+/* ---------- health ---------- */
+async function loadHealth() {
+  try {
+    const data = await (await api("/api/health")).json();
+    $("health").textContent = data.model_version
+      ? data.model_version + " · " + data.trained_models + " models"
+      : "API up · models missing";
+  } catch (error) {
+    $("health").textContent = "API offline";
+  }
+}
+
+/* ---------- login ---------- */
+$("loginBtn").addEventListener("click", () => $("loginDialog").showModal());
+$("loginCancel").addEventListener("click", () => $("loginDialog").close());
+$("heroStart").addEventListener("click", () => {
+  if (token) document.getElementById("ponds").scrollIntoView();
+  else $("loginDialog").showModal();
+});
+$("heroGuide").addEventListener("click", () => document.getElementById("guide").scrollIntoView());
+
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("loginError").textContent = "";
+  try {
+    const response = await api("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: $("email").value, password: $("password").value })
+    });
+    const body = await response.json();
+    token = body.access_token;
+    $("loginDialog").close();
+    $("loginBtn").textContent = "Signed in";
+    await refreshAll();
+  } catch (error) {
+    $("loginError").textContent = error.message;
+  }
+});
+
+/* ---------- ponds ---------- */
+async function loadPonds() {
+  const pondList = await (await api("/api/ponds")).json();
+  const grid = $("pondGrid");
+  grid.innerHTML = "";
+  const select = $("pondSelect");
+  select.innerHTML = "";
+  for (const pond of pondList) {
+    const result = pond.latest_result;
+    const band = result ? result.final_classification : "Unknown";
+    const card = document.createElement("article");
+    card.className = "card";
+    card.innerHTML =
+      '<p class="meta">' + pond.id + " · " + pond.species + "</p>" +
+      "<h3>" + pond.name + "</h3>" +
+      '<p class="note">' + pond.location + "</p>" +
+      (result
+        ? '<p class="fig">' + result.pollution_index.toFixed(1) + '</p><p class="note">Pollution Index</p>' +
+          '<span class="status ' + statusClass(band) + '">' + band + "</span>"
+        : '<p class="note">No readings yet.</p>');
+    grid.appendChild(card);
+
+    const option = document.createElement("option");
+    option.value = pond.id;
+    option.textContent = pond.name + " (" + pond.species + ")";
+    select.appendChild(option);
+  }
+  select.value = currentPond;
+  buildSliders();
+}
+
+/* ---------- sliders ---------- */
+function buildSliders() {
+  const box = $("sliders");
+  if (box.dataset.built) return;
+  for (const param of PARAMS) {
+    const row = document.createElement("div");
+    row.className = "slider-row";
+    const id = "slider-" + param.key;
+    row.innerHTML =
+      '<label for="' + id + '">' + param.label + "</label>" +
+      '<input id="' + id + '" type="range" min="' + param.min + '" max="' + param.max +
+      '" step="' + param.step + '" value="' + param.value + '" data-key="' + param.key + '">' +
+      '<output for="' + id + '" id="out-' + param.key + '">' + param.value + "</output>";
+    box.appendChild(row);
+    const input = row.querySelector("input");
+    const output = row.querySelector("output");
+    const sync = () => { output.textContent = input.value; };
+    input.addEventListener("input", sync);
+    sync();
+  }
+  box.dataset.built = "1";
+}
+
+function readingFromSliders() {
+  const reading = {};
+  for (const param of PARAMS) {
+    reading[param.key] = Number($("slider-" + param.key).value);
+  }
+  return reading;
+}
+
+$("pondSelect").addEventListener("change", (event) => {
+  currentPond = event.target.value;
+  loadHistory();
+});
+
+$("predictBtn").addEventListener("click", async () => {
+  const errorBox = $("whatifError");
+  const resultBox = $("whatifResult");
+  errorBox.textContent = "";
+  resultBox.innerHTML = "";
+  try {
+    const payload = Object.assign({ pond_id: $("pondSelect").value, mode: $("modeSelect").value }, readingFromSliders());
+    const body = await (await api("/api/predict", { method: "POST", body: JSON.stringify(payload) })).json();
+    const cls = body.final_classification;
+    const tone = cls === "Critical" ? "crit" : cls === "Moderate" ? "mod" : "";
+    const recommendations = (body.recommendations || [])
+      .map((item) => "<li>" + item.message + "</li>").join("");
+    resultBox.innerHTML =
+      '<div class="result ' + tone + '">' +
+        "<h3>" + cls + ' · Pollution Index ' + body.pollution_index.toFixed(1) + "</h3>" +
+        "<p>" + body.explanation + "</p>" +
+        '<p><span class="badge">ML ' + body.ml_prediction +
+        (body.ml_confidence !== null ? " · " + body.ml_confidence.toFixed(1) + "%" : "") + "</span>" +
+        '<span class="badge">Anomaly ' + (body.anomaly.is_anomaly ? "flagged" : "normal") + "</span>" +
+        '<span class="badge">Trend ' + (body.trend_warnings.length || 0) + "</span></p>" +
+        (body.consistency_note ? '<p class="note">' + body.consistency_note + "</p>" : "") +
+        (recommendations ? "<ul>" + recommendations + "</ul>" : "") +
+      "</div>";
+    await refreshAll();
+  } catch (error) {
+    errorBox.textContent = error.message;
+  }
+});
+
+$("csvBtn").addEventListener("click", async () => {
+  const errorBox = $("whatifError");
+  errorBox.textContent = "";
+  try {
+    const response = await api("/api/report/csv/" + $("pondSelect").value);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = $("pondSelect").value + "_report.csv";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    errorBox.textContent = error.message;
+  }
+});
+
+/* ---------- history chart ---------- */
+async function loadHistory() {
+  const pond = $("pondSelect").value || currentPond;
+  try {
+    const history = await (await api("/api/history/" + pond)).json();
+    const labels = history.map((entry) => new Date(entry.timestamp).toLocaleString());
+    const values = history.map((entry) => entry.result.pollution_index);
+    $("trendNote").textContent = history.length
+      ? history.length + " readings for " + pond + "."
+      : "No readings yet for " + pond + ".";
+    if (!chart) {
+      chart = new Chart($("trendChart"), {
+        type: "line",
+        data: { labels, datasets: [{
+          label: "Pollution Index",
+          data: values,
+          borderColor: "#0f6b63",
+          backgroundColor: "rgba(15,107,99,.12)",
+          fill: true,
+          tension: .25,
+          pointRadius: 3
+        }]},
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { min: 0, max: 100, title: { display: true, text: "Pollution Index" } } },
+          plugins: { legend: { display: false } }
+        }
+      });
+    } else {
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = values;
+      chart.update();
+    }
+  } catch (error) {
+    $("trendNote").textContent = error.message;
+  }
+}
+
+/* ---------- leaderboard ---------- */
+async function loadLeaderboard() {
+  try {
+    const data = await (await api("/api/model/metrics")).json();
+    const rows = data.leaderboard.map((row) =>
+      "<tr class=\"" + (row.model === data.best_model ? "best" : "") + "\">" +
+        "<td>" + row.model + "</td>" +
+        '<td class="n">' + row.accuracy.toFixed(2) + "</td>" +
+        '<td class="n">' + row.precision.toFixed(2) + "</td>" +
+        '<td class="n">' + row.recall.toFixed(2) + "</td>" +
+        '<td class="n">' + row.f1.toFixed(2) + "</td>" +
+        '<td class="n">' + row.macro_f1.toFixed(2) + "</td>" +
+        '<td class="n">' + row.cv_mean.toFixed(2) + " ± " + row.cv_std.toFixed(2) + "</td>" +
+      "</tr>").join("");
+    $("modelTable").innerHTML =
+      "<caption>Generated from models/leaderboard.json — selected by CV macro-F1 on the training split.</caption>" +
+      "<thead><tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>Macro F1</th><th>CV mean ± std</th></tr></thead>" +
+      "<tbody>" + rows + "</tbody>";
+
+    const perClass = Object.entries(data.per_class_metrics).map(([label, metrics]) =>
+      "<tr><td>" + label + '</td><td class="n">' + metrics.precision.toFixed(2) +
+      '</td><td class="n">' + metrics.recall.toFixed(2) +
+      '</td><td class="n">' + metrics.f1.toFixed(2) +
+      '</td><td class="n">' + metrics.support + "</td></tr>").join("");
+    $("perClass").innerHTML =
+      '<table><caption>Per-class metrics for ' + data.best_model + "</caption>" +
+      "<thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr></thead>" +
+      "<tbody>" + perClass + "</tbody></table>";
+  } catch (error) {
+    $("modelTable").innerHTML = "<caption>" + error.message + "</caption>";
+  }
+}
+
+/* ---------- alerts ---------- */
+async function loadAlerts() {
+  try {
+    const alerts = await (await api("/api/alerts")).json();
+    const list = $("alertList");
+    list.innerHTML = "";
+    if (!alerts.length) {
+      list.innerHTML = "<li>No alerts. Every pond is currently Safe.</li>";
+      return;
+    }
+    for (const alert of alerts.slice(0, 20)) {
+      const item = document.createElement("li");
+      item.dataset.read = String(alert.read);
+      item.innerHTML =
+        "<span class='status " + statusClass(alert.classification) + "'>" + alert.classification + "</span>" +
+        "<div><strong>" + alert.pond_name + "</strong> · " + alert.message + "</div>" +
+        "<div><span class='when'>" + new Date(alert.timestamp).toLocaleString() + "</span> " +
+        (alert.read ? "" : "<button type='button' class='ghost' style='padding:6px 9px' data-id='" + alert.id + "'>Mark read</button>") +
+        "</div>";
+      list.appendChild(item);
+    }
+    list.querySelectorAll("button[data-id]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        try { await api("/api/alerts/" + button.dataset.id + "/read", { method: "PATCH" }); }
+        catch (error) { $("whatifError").textContent = error.message; }
+        await loadAlerts();
+      });
+    });
+  } catch (error) {
+    $("alertList").innerHTML = "<li>" + error.message + "</li>";
+  }
+}
+
+async function refreshAll() {
+  if (!token) return;
+  await Promise.all([loadPonds(), loadHistory(), loadLeaderboard(), loadAlerts()]);
+}
+
+loadHealth();
+buildSliders();
+</script>
+</body>
+</html>
