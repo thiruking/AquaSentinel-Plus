@@ -11,6 +11,8 @@ backend/models/*.pkl
 backend/models/*.json
 results/
 data/raw/*
+coverage-run.txt
+frontend/.inline-check.js
 
 # OS / editor
 .DS_Store
