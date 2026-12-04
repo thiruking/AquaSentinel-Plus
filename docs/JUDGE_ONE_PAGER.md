@@ -22,20 +22,22 @@ ignore species differences; and their reported accuracy is often leakage-prone a
    is one level and never downwards — then explains the verdict and gives corrective actions in
    technical or farmer wording.
 
-**Results** (synthetic data, 5,400 rows, 1,800 per species, 6 % label noise; seed 42 for the served
-model, seeds 42/43/44 for the means — from `results/summary.md`)
+**Results** (synthetic data, 5,400 rows, 1,800 per species, 6 % label noise; from
+`models/leaderboard.json` for the served model at seed 42 and `results/summary.md` for the
+means over seeds 42/43/44)
 
-| model | accuracy | macro F1 | weighted F1 |
+| model | accuracy (seed 42) | macro F1 (seed 42) | accuracy, mean ± std over 3 seeds |
 |---|---:|---:|---:|
-| **XGBoost (served)** | **83.49 ± 0.29** | 57.56 ± 0.62 | 82.62 ± 0.13 |
-| SVM | 81.94 ± 0.35 | **59.0 ± 1.06** | 82.8 ± 0.4 |
-| KNN | 83.64 ± 0.43 | 51.02 ± 0.75 | 80.23 ± 0.68 |
-| Random Forest | 82.47 ± 0.88 | 53.24 ± 0.97 | 80.7 ± 0.78 |
-| Decision Tree | 76.39 ± 3.11 | 52.58 ± 0.72 | 77.75 ± 1.74 |
+| **XGBoost (served)** | **83.89** | **56.96** | 83.49 ± 0.29 |
+| SVM | 82.31 | 57.79 | 81.94 ± 0.35 |
+| KNN | 83.80 | 51.41 | 83.64 ± 0.43 |
+| Random Forest | 83.70 | 54.56 | 82.47 ± 0.88 |
+| Decision Tree | 80.74 | 53.58 | 76.39 ± 3.11 |
 
 Served model at seed 42, per class: Critical P 17.39 / R 7.14, Moderate P 67.26 / R 72.12,
 Safe P 90.17 / R 92.16. Selection is stratified 5-fold CV macro-F1 on the training split only, with
-the scaler refit inside every fold.
+the scaler refit inside every fold. SVM has the best mean macro-F1 across seeds; XGBoost is what
+CV picked at seed 42 and is the model the API serves for that seed.
 
 **Honest limits** — stated in the report and the paper, not hidden
 

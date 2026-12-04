@@ -43,7 +43,7 @@ If port 8000 is busy: `netstat -ano | findstr :8000`, then `taskkill /PID <pid> 
 | 2:35 | Switch **Wording → Farmer**, click **Predict** | "Same verdict, different words: 'the water is not safe for the shrimp — act now' instead of pH units and ranges." |
 | 3:00 | **Trends** | "Thirteen points, half an hour apart. The chart is the Pollution Index over time, so a slow rise is visible before any single reading is dangerous." |
 | 3:30 | **Alerts** | "Anything not Safe opens an alert automatically. This is the list a farm worker would see; Mark read clears it." |
-| 4:00 | **Models** | "Five classifiers, same split, same seed. XGBoost is what cross-validation picked. Honest numbers: 83.5 % accuracy, macro-F1 57.6 — and Critical recall is only 7 %." |
+| 4:00 | **Models** | "Five classifiers, same split, same seed. XGBoost is what cross-validation picked. Honest numbers: 83.9 % accuracy, macro-F1 57.0 — and Critical recall is only 7.1 %." |
 | 4:35 | Point at the per-class table | "That is not hidden. Critical is 5 % of the data, and 54 % of those labels are noise we injected, so no model can exceed 43.5 % recall on it. We report the ceiling next to the result." |
 | 5:00 | **Pipeline** | "Ingest → index → ML check → anomaly → drift → fusion → explanation. The index decides the band; anomaly and drift can only escalate one level, never downgrade." |
 | 5:20 | **What-if → Download CSV** | "The farm gets a CSV: timestamp, seven parameters, index, classification. It matches `/api/history` row for row." |
