@@ -1,0 +1,24 @@
+{
+  "title": "AquaSentinel+: software-first water-quality decision support for coastal aquaculture",
+  "description": "Software-only water-quality monitoring and decision support for coastal fish and shrimp ponds: a species-weighted Pollution Index, five classifiers, per-species Isolation Forest anomaly detection, drift analysis, and a single interpretable Safe / Moderate / Critical verdict with corrective actions. Synthetic data only; no IoT hardware.",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "MIT",
+  "creators": [
+    { "name": "Vijayan, P.", "affiliation": "Saveetha Engineering College, Department of AI & ML" },
+    { "name": "Thirumalai, K", "affiliation": "Saveetha Engineering College, Department of AI & ML" },
+    { "name": "Harineesha", "affiliation": "Saveetha Engineering College, Department of AI & ML" },
+    { "name": "Saran", "affiliation": "Saveetha Engineering College, Department of AI & ML" }
+  ],
+  "keywords": [
+    "aquaculture", "water quality", "decision support",
+    "machine learning", "anomaly detection", "FastAPI"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/thiruking/AquaSentinel-Plus",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

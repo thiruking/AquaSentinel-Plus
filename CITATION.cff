@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this software or its results, please cite the repository and the conference paper."
+title: "AquaSentinel+: software-first water-quality decision support for coastal aquaculture"
+abstract: >-
+  AquaSentinel+ fuses a species-weighted Pollution Index, five classical
+  classifiers (Random Forest, XGBoost, SVM, k-NN, Decision Tree), per-species
+  Isolation Forest anomaly detection and drift analysis into a single
+  Safe / Moderate / Critical verdict with a plain-language explanation and
+  species-aware corrective actions. The data layer is synthetic and
+  software-only; no IoT hardware is assumed.
+authors:
+  - family-names: Vijayan
+    given-names: P.
+    affiliation: "Saveetha Engineering College, Department of AI & ML"
+  - family-names: Thirumalai
+    given-names: K
+    affiliation: "Saveetha Engineering College, Department of AI & ML"
+  - name: Harineesha
+    affiliation: "Saveetha Engineering College, Department of AI & ML"
+  - name: Saran
+    affiliation: "Saveetha Engineering College, Department of AI & ML"
+version: 1.0.0
+date-released: "2026-12-04"
+license: MIT
+repository-code: "https://github.com/thiruking/AquaSentinel-Plus"
+url: "https://github.com/thiruking/AquaSentinel-Plus"
+keywords:
+  - aquaculture
+  - water quality
+  - decision support
+  - machine learning
+  - anomaly detection
+  - FastAPI

@@ -1,0 +1,48 @@
+# Security
+
+AquaSentinel+ is a **demo-grade** application built for a college mini-project. It is not hardened
+for production, and this file says exactly what is and is not protected so nobody mistakes the demo
+login for real access control.
+
+## Reporting
+
+Open a private security advisory on the repository (Security → Advisories → New draft advisory)
+instead of a public issue. There is no bug bounty and no formal SLA.
+
+## What is in place
+
+| Control | Implementation |
+|---|---|
+| Password storage | Demo password stored as a salted PBKDF2-SHA256 hash (200 000 rounds), compared with `hmac.compare_digest`. No plaintext password in the code path. |
+| Tokens | HS256 JWT, 24 h expiry, signed with `AQUASENTINEL_SECRET`. Unset secret falls back to a development value **and logs a warning**; set the variable for any shared deployment. |
+| Login throttling | 5 attempts per 60 s per client IP, then `429`. In-memory, resets on restart. |
+| Authorisation | Every pond, history, alert, CSV and (planned) guide endpoint requires `Authorization: Bearer <JWT>`. Health, species, species ranges and model metrics are intentionally public. |
+| Input validation | Pydantic bounds on all seven parameters (`ge`/`le`), non-finite values rejected with `422`, `mode` restricted to `technical` \| `farmer`, unknown pond or alert `404`. |
+| CORS | Allow-list, default `http://localhost:3000` and `http://127.0.0.1:3000`, overridable with `AQUASENTINEL_CORS_ORIGINS`. |
+| Response headers | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. |
+| Error leakage | Unhandled exceptions return a generic `500` body; tracebacks stay in the server log. |
+| Frontend token handling | JWT lives in a JavaScript variable, never `localStorage`. A reload signs you out by design. |
+
+## What is deliberately missing
+
+1. **One in-memory user.** No registration, no password reset, no roles beyond a `role` field, no
+   per-user data isolation. Every authenticated caller sees the same three ponds.
+2. **In-memory state.** Ponds, history, alerts and incidents reset on restart. There is no database
+   and no audit trail.
+3. **No TLS termination.** The dev server speaks HTTP; a reverse proxy would terminate TLS in a real
+   deployment.
+4. **No refresh tokens or revocation.** A stolen token is valid until it expires.
+5. **The demo credentials are public** (`admin@aquasentinel.demo` / `demo1234`) because judges need
+   them. They must never protect anything real.
+6. **No rate limiting outside login.** Predictions and exports are not throttled.
+7. **Synthetic data only.** No personal or pond-identifying data is processed, so there is no PII
+   handling to describe yet.
+
+## Deployment checklist (if this ever leaves a laptop)
+
+- [ ] Set `AQUASENTINEL_SECRET` to a long random value.
+- [ ] Replace the demo user with a real user store and a real password policy.
+- [ ] Restrict `AQUASENTINEL_CORS_ORIGINS` to the actual dashboard origin.
+- [ ] Terminate TLS in front of uvicorn.
+- [ ] Move state to a database and add authentication logs.
+- [ ] Add request rate limiting and structured logging.

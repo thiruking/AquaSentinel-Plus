@@ -1,0 +1,19 @@
+# Normalise text to LF in the repository so a Windows checkout and a Linux CI
+# checkout produce the same diff.
+* text=auto eol=lf
+
+*.py    text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.html  text eol=lf
+*.json  text eol=lf
+*.cff   text eol=lf
+
+# Binary assets: never diff or convert.
+*.png   binary
+*.jpg   binary
+*.docx  binary
+*.ipynb binary
+
+# Generated model artifacts and evaluation output are not text-edited.
+*.pkl   binary
