@@ -74,7 +74,7 @@ def _predict_ml(reading: dict, species: str, model_dir: str | Path):
     return label, confidence
 
 
-def _explanation(index: dict, species: str, anomaly: dict, trend: dict) -> str:
+def _explanation(index: dict, species: str, anomaly: dict, trend: dict, final: str) -> str:
     score = index["pollution_index"]
     band = index["band"]
     ranked = sorted(
@@ -103,6 +103,19 @@ def _explanation(index: dict, species: str, anomaly: dict, trend: dict) -> str:
         text += " An Isolation Forest flagged this reading as atypical."
     if trend.get("warnings"):
         text += f" {len(trend['warnings'])} trend warning(s) indicate gradual drift."
+    if final != band:
+        # The verdict can be one level above the index band. Say so in the same
+        # sentence the dashboard shows, otherwise a Moderate heading next to a
+        # "(Safe)" index line reads like a contradiction.
+        reason = []
+        if anomaly.get("is_anomaly"):
+            reason.append("the anomaly check")
+        if trend.get("warnings"):
+            reason.append("the drift check")
+        text += (
+            f" The index band alone is {band}; "
+            f"{' and '.join(reason)} escalated the verdict to {final}."
+        )
 
     return text
 
@@ -143,5 +156,5 @@ def classify_reading(
         "anomaly": anomaly,
         "trend_warnings": trend["warnings"],
         "consistency_note": consistency_note,
-        "explanation": _explanation(index, species, anomaly, trend),
+        "explanation": _explanation(index, species, anomaly, trend, final),
     }

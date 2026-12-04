@@ -99,6 +99,11 @@
   .pipe-step b{display:block;font-family:var(--serif);font-size:1rem}
 
   .chart-box{background:var(--paper);border:1px solid var(--line);padding:16px;height:340px;position:relative}
+.chart-box .chart-empty{position:absolute;inset:0;margin:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--muted);font-size:.95rem}
+.chart-box .chart-empty[hidden]{display:none}
+#whatifResult{scroll-margin-top:90px}
+#serveBanner{background:#8a3b1f;color:#fff;padding:14px 0;font-size:.92rem;line-height:1.5}
+#serveBanner code{background:rgba(0,0,0,.25);padding:1px 5px;border-radius:3px}
 
   .error{color:var(--coral);font-weight:600;min-height:1.4em}
   .note{font-size:.86rem;color:var(--muted)}
@@ -137,6 +142,14 @@
 </header>
 
 <main id="main">
+  <div id="serveBanner" role="alert" hidden>
+    <div class="wrap">
+      <strong>This page was opened from a file, not from a web server.</strong>
+      Browsers block the API calls a <code>file://</code> page makes, so nothing below can load.
+      Serve the folder instead: <code>cd frontend &amp;&amp; python -m http.server 3000</code>, then open
+      <code>http://127.0.0.1:3000</code>.
+    </div>
+  </div>
   <section class="hero" id="home">
     <div class="wrap">
       <p class="kicker">Coastal aquaculture · decision support</p>
@@ -214,8 +227,11 @@
   <section id="trends">
     <div class="wrap">
       <div class="section-head"><span class="num">04</span><h2>Pollution Index over time</h2></div>
-      <div class="chart-box"><canvas id="trendChart" aria-label="Pollution Index history chart" role="img"></canvas></div>
-      <p class="note" id="trendNote">History loads after sign-in.</p>
+      <div class="chart-box">
+        <p class="chart-empty" id="trendEmpty">Sign in to see the Pollution Index history.</p>
+        <canvas id="trendChart" aria-label="Pollution Index history chart" role="img"></canvas>
+      </div>
+      <p class="note" id="trendNote"></p>
     </div>
   </section>
 
@@ -319,6 +335,27 @@ function setSignedIn(signedIn) {
   document.querySelectorAll("#scenarioRow button[data-scenario]").forEach((button) => {
     button.disabled = !signedIn;
   });
+  $("pondSelect").disabled = !signedIn;
+  if (!signedIn) {
+    showPondPlaceholder();
+    $("scenarioNote").textContent = "Sign in to run the one-click scenarios.";
+    $("trendEmpty").textContent = "Sign in to see the Pollution Index history.";
+    $("trendEmpty").hidden = false;
+  } else {
+    $("scenarioNote").textContent = "One click sets all seven values for the selected pond and runs it.";
+  }
+}
+
+function showPondPlaceholder() {
+  // The pond list needs a token, so signed-out the picker used to be an empty
+  // white box. Keep it legible: one disabled placeholder instead of nothing.
+  const select = $("pondSelect");
+  select.innerHTML = "";
+  const option = document.createElement("option");
+  option.value = "";
+  option.textContent = "Sign in to choose a pond";
+  select.appendChild(option);
+  select.value = "";
 }
 
 /* ---------- club colours ---------- */
@@ -372,6 +409,7 @@ async function loadPonds() {
   grid.innerHTML = "";
   const select = $("pondSelect");
   select.innerHTML = "";
+  select.disabled = false;
   for (const pond of pondList) {
     const result = pond.latest_result;
     const band = result ? result.final_classification : "Unknown";
@@ -529,6 +567,11 @@ $("predictBtn").addEventListener("click", async () => {
         (body.consistency_note ? '<p class="note">' + body.consistency_note + "</p>" : "") +
         (recommendations ? "<ul>" + recommendations + "</ul>" : "") +
       "</div>";
+    // The verdict sits under seven sliders, so on a laptop it can land below
+    // the fold. Bring it into view only when it is not already readable.
+    if (resultBox.getBoundingClientRect().bottom > window.innerHeight - 16) {
+      resultBox.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
     await refreshAll();
   } catch (error) {
     errorBox.textContent = error.message;
@@ -557,13 +600,35 @@ $("csvBtn").addEventListener("click", async () => {
 /* ---------- history chart ---------- */
 async function loadHistory() {
   const pond = $("pondSelect").value || currentPond;
+  const empty = $("trendEmpty");
   try {
     const history = await (await api("/api/history/" + pond)).json();
-    const labels = history.map((entry) => new Date(entry.timestamp).toLocaleString());
+    const times = history.map((entry) => new Date(entry.timestamp));
+    // Time-of-day labels only: full date-time labels rotate and get clipped at
+    // the left edge of the plot. The exact span is printed under the chart.
+    const labels = times.map((when) =>
+      when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    );
     const values = history.map((entry) => entry.result.pollution_index);
+    const span = times.length
+      ? " · " + times[0].toLocaleDateString() + " " + labels[0] + "–" + labels[labels.length - 1]
+      : "";
     $("trendNote").textContent = history.length
-      ? history.length + " readings for " + pond + "."
+      ? history.length + " readings for " + pond + span
       : "No readings yet for " + pond + ".";
+    if (!history.length) {
+      empty.textContent = "No readings yet for " + pond + ".";
+      empty.hidden = false;
+      return;
+    }
+    empty.hidden = true;
+    if (typeof Chart === "undefined") {
+      empty.textContent =
+        "Chart.js did not load (the chart needs the CDN, i.e. internet). The readings are stored — " +
+        "use Download CSV to see them.";
+      empty.hidden = false;
+      return;
+    }
     if (!chart) {
       chart = new Chart($("trendChart"), {
         type: "line",
@@ -579,7 +644,10 @@ async function loadHistory() {
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          scales: { y: { min: 0, max: 100, title: { display: true, text: "Pollution Index" } } },
+          scales: {
+            x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+            y: { min: 0, max: 100, title: { display: true, text: "Pollution Index" } }
+          },
           plugins: { legend: { display: false } }
         }
       });
@@ -590,6 +658,8 @@ async function loadHistory() {
     }
   } catch (error) {
     $("trendNote").textContent = error.message;
+    empty.textContent = error.message;
+    empty.hidden = false;
   }
 }
 
@@ -664,7 +734,15 @@ async function refreshAll() {
   await Promise.all([loadPonds(), loadHistory(), loadLeaderboard(), loadAlerts()]);
 }
 
-loadHealth();
+if (location.protocol === "file:") {
+  // A file:// page cannot call the API (the browser blocks the cross-origin
+  // request and the console fills with CORS errors), so say what to do instead.
+  $("serveBanner").hidden = false;
+  $("health").textContent = "serve the folder over http://";
+} else {
+  loadHealth();
+  loadLeaderboard();   // public endpoint: the Models table should not wait for sign-in
+}
 buildSliders();
 setSignedIn(false);
 </script>

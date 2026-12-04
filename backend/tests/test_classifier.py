@@ -82,6 +82,17 @@ def test_escalation_never_skips_more_than_one_level(monkeypatch):
     assert result["final_classification"] == "Moderate"
 
 
+def test_explanation_names_the_escalation(monkeypatch):
+    """A Moderate heading next to an index line that says "(Safe)" looks like a
+    contradiction unless the sentence says which check raised the verdict."""
+    _stub(monkeypatch, warnings=["ammonia is rising"])
+    result = classifier.classify_reading(OPTIMAL_SHRIMP, "shrimp")
+    assert result["pollution_index_band"] == "Safe"
+    assert result["final_classification"] == "Moderate"
+    assert "The index band alone is Safe" in result["explanation"]
+    assert "escalated the verdict to Moderate" in result["explanation"]
+
+
 def test_consistency_note_when_ml_disagrees(monkeypatch):
     _stub(monkeypatch)
     monkeypatch.setattr(classifier, "_predict_ml", lambda *args: ("Critical", 88.0))

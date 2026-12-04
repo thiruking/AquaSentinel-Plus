@@ -358,3 +358,23 @@ def test_seeded_history_is_backdated_half_an_hour_apart():
         assert span == timedelta(minutes=30 * (main.SEED_HISTORY_COUNT - 1))
     assert main.ALERTS, "the drifting ponds must raise alerts"
     assert all(alert["timestamp"] for alert in main.ALERTS)
+
+
+def test_seeded_alerts_do_not_repeat_the_same_state():
+    """A seeded drift used to raise one near-identical alert per reading, so the
+    demo opened on a wall of six "Moderate, Pollution Index 0.0" entries."""
+    import main
+
+    for entries in main.HISTORY.values():
+        entries.clear()
+    main.ALERTS.clear()
+    main.seed_demo_state()
+
+    for pond_id in main.PONDS:
+        states = [
+            alert["classification"]
+            for alert in reversed(main.ALERTS)
+            if alert["pond_id"] == pond_id
+        ]
+        assert len(states) == len(set(states)), (pond_id, states)
+    assert len(main.ALERTS) <= 2 * len(main.PONDS)

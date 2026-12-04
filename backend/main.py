@@ -233,7 +233,9 @@ def _create_alert(pond: dict, result: dict, timestamp: str | None = None) -> Non
     )
 
 
-def _store(pond_id: str, reading: dict, result: dict, timestamp: str | None = None) -> dict:
+def _store(
+    pond_id: str, reading: dict, result: dict, timestamp: str | None = None, notify: bool = True
+) -> dict:
     entry = {
         "id": len(HISTORY[pond_id]) + 1,
         "timestamp": timestamp or _now(),
@@ -241,7 +243,7 @@ def _store(pond_id: str, reading: dict, result: dict, timestamp: str | None = No
         "result": result,
     }
     HISTORY[pond_id].append(entry)
-    if result["final_classification"] != "Safe":
+    if notify and result["final_classification"] != "Safe":
         _create_alert(PONDS[pond_id], result, timestamp)
     return entry
 
@@ -317,6 +319,7 @@ def seed_demo_state() -> None:
     started = datetime.now(timezone.utc) - timedelta(minutes=30 * (SEED_HISTORY_COUNT - 1))
     for pond, drift in zip(PONDS.values(), plans):
         readings = _seed_history(pond["species"], rng, count=SEED_HISTORY_COUNT, drift=drift)
+        alerted = set()
         for step, reading in enumerate(readings):
             stamp = (started + timedelta(minutes=30 * step)).isoformat(timespec="seconds")
             result = classify_reading(
@@ -325,7 +328,13 @@ def seed_demo_state() -> None:
                 _history_with_current(pond["id"], reading),
                 model_dir(),
             )
-            _store(pond["id"], reading, result, timestamp=stamp)
+            # One alert per state, not one per reading: the seeded drift otherwise
+            # fills the demo with near-identical "Moderate" alerts.
+            classification = result["final_classification"]
+            notify = classification != "Safe" and classification not in alerted
+            if notify:
+                alerted.add(classification)
+            _store(pond["id"], reading, result, timestamp=stamp, notify=notify)
 
 
 # ---------------------------------------------------------------- auth helpers

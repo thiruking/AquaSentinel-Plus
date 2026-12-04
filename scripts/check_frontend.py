@@ -72,6 +72,11 @@ def static_checks() -> tuple[list[tuple[str, bool, str]], bool]:
             "",
         ),
         ("scenarios use the species ranges endpoint", "/api/species/" in source and "/ranges" in source, ""),
+        (
+            "file:// opening is explained instead of failing silently",
+            'location.protocol === "file:"' in source and 'id="serveBanner"' in html,
+            "",
+        ),
     ]
     return checks, syntax_ok
 
@@ -114,6 +119,19 @@ def render_checks(url: str) -> list[tuple[str, bool, str]] | None:
             health_text or "empty",
         ),
         ("pond grid awaits sign-in", "Sign in to load pond status" in dom, ""),
+        ("pond picker explains sign-in", "Sign in to choose a pond" in dom, ""),
+        (
+            "model leaderboard renders before sign-in",
+            (lambda table: table is not None and table.group(0).count("<tr") == 6)(
+                re.search(r'<table id="modelTable".*?</table>', dom, re.S)
+            ),
+            "",
+        ),
+        (
+            "trend chart shows the sign-in placeholder",
+            "Sign in to see the Pollution Index history." in dom,
+            "",
+        ),
         (
             "demo scenarios render disabled before sign-in",
             len(re.findall(r'data-scenario="[a-z]+"', dom)) == 3
