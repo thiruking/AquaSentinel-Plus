@@ -1,5 +1,10 @@
 # AquaSentinel+
 
+[![CI](https://github.com/thiruking/AquaSentinel-Plus/actions/workflows/ci.yml/badge.svg)](https://github.com/thiruking/AquaSentinel-Plus/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10-blue)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-1.5.2-orange)
+![License](https://img.shields.io/badge/license-MIT-green)
+
 Software-first water-quality decision support for coastal aquaculture (fish and shrimp ponds).
 No IoT hardware is assumed: the data layer takes seven manual or simulated readings and can be
 swapped for a real sensor feed without touching the decision logic.
@@ -11,8 +16,42 @@ Seven parameters — `ph`, `do` (mg/L), `ammonia` (mg/L), `nitrate` (mg/L), `tur
 > **Read this before quoting any result.** The training labels are derived from the same species
 > ranges that generate the features, so accuracy here measures internal consistency with a
 > documented rule plus injected label noise — not field accuracy on real ponds. The Critical class
-> is rare and its recall is low; `results/summary.md` prints the real per-class numbers and the
-> label-noise ceiling that makes a high Critical recall unreachable on this dataset.
+> is rare and its recall is low; `backend/results/summary.md` prints the real per-class numbers and
+> the label-noise ceiling that makes a high Critical recall unreachable on this dataset.
+
+| Dashboard (home) | Pond verdicts |
+|---|---|
+| ![Dashboard home](docs/assets/dashboard-home.png) | ![Pond cards](docs/assets/dashboard-ponds.png) |
+
+## What it does
+
+- **One interpretable score.** Seven parameters become a species-weighted Pollution Index (0–100)
+  with a per-parameter contribution breakdown, instead of seven independent threshold checks.
+- **Two kinds of bad news, separated.** A per-species Isolation Forest catches sudden spikes; trend
+  analysis catches slow drift from the last six readings. Either escalates the verdict one level.
+- **Species-aware advice.** Shrimp, tilapia and carp have different safe ranges, so the same water is
+  judged differently and the corrective actions are written twice: technical and farmer wording.
+- **Honest model comparison.** Five classifiers on one leakage-free split, selected by cross-validated
+  macro-F1 — with per-class metrics and a measured label-noise ceiling published, not hidden.
+
+## Results at a glance
+
+Synthetic data, 5 400 rows (1 800 per species), 6 % label noise, stratified 80/20 split, seeds
+42/43/44. Model selection is stratified 5-fold CV macro-F1 on the **training split only**.
+
+| Model | Accuracy % (mean ± std) | Macro F1 % (mean ± std) |
+|---|---:|---:|
+| **XGBoost (served at seed 42)** | **83.49 ± 0.29** | 57.56 ± 0.62 |
+| SVM | 81.94 ± 0.35 | **59.0 ± 1.06** |
+| k-NN | 83.64 ± 0.43 | 51.02 ± 0.75 |
+| Random Forest | 82.47 ± 0.88 | 53.24 ± 0.97 |
+| Decision Tree | 76.39 ± 3.11 | 52.58 ± 0.72 |
+
+Served model at seed 42, per class: Critical P 17.39 / R 7.14, Moderate P 67.26 / R 72.12,
+Safe P 90.17 / R 92.16. The Critical class is capped at **43.49 % recall** because random label
+flipping invented 53.74 % of its labels — full tables and the ceiling are in
+`backend/results/summary.md`, machine-readable values in `backend/results/metrics.json`, and the
+figures in `backend/results/fig_*.png`.
 
 ## How a reading is judged
 
@@ -56,9 +95,14 @@ docs/API.md             endpoint reference, payloads, error codes, curl walkthro
 docs/DATA_NOTES.md      data provenance, label circularity, real-data cleaning contract
 docs/DEMO_SCRIPT.md     six-minute judge walkthrough + the Q&A defence
 docs/JUDGE_ONE_PAGER.md printable one-page summary (problem, method, results, limits)
+docs/PAPER_CLAIMS.md    every number the paper may quote, with its source file
 docs/RUN_REPORT.md      recorded end-to-end browser run, with the downloaded CSV in docs/samples/
+docs/SECURITY.md        security model, demo-grade limits, deployment checklist
+docs/assets/            dashboard screenshots used by this README
 scripts/                frontend checks and live API smoke test
-results/                generated evaluation output (git-ignored)
+backend/results/        committed evaluation output: metrics.json, summary.md, 300-dpi figures
+.github/workflows/ci.yml  tests + frontend checks on every push and pull request
+CITATION.cff, .zenodo.json  citation metadata for the paper and a DOI deposit
 ```
 
 All backend paths are relative (`models/...`), so run every backend command **from `backend/`**.
@@ -90,7 +134,7 @@ Evaluate and test:
 cd backend
 python evaluate.py                # results/metrics.json + results/summary.md + figures
 python evaluate.py --ceiling-only # refresh the class distribution and noise ceiling only
-python -m pytest -q               # full suite
+python -m pytest -q               # 132 passed, 95 % coverage
 python -m pytest --cov=. --cov-report=term-missing
 ```
 
@@ -100,10 +144,13 @@ python -m pytest --cov=. --cov-report=term-missing
 Frontend checks (from the repository root; `--render` needs the API and static server running):
 
 ```bash
-python scripts/check_frontend.py            # node --check + structural invariants
-python scripts/check_frontend.py --render   # also inspects the DOM in headless Edge/Chrome
-python scripts/smoke_api.py                 # 25 live endpoint checks against :8000
+python scripts/check_frontend.py            # 18 static checks: node --check + structural invariants
+python scripts/check_frontend.py --render   # 27 checks, also inspects the DOM in headless Edge/Chrome
+python scripts/smoke_api.py                 # 27 live endpoint checks against :8000
 ```
+
+`scripts/check_frontend.py` and `scripts/smoke_api.py` are what CI runs without a browser driver;
+the sign-in → predict → CSV path was clicked through by hand and is recorded in `docs/RUN_REPORT.md`.
 
 ## API
 
@@ -145,7 +192,7 @@ check each licence before adding one.
 1. Labels are generated from the same ranges used to build the features, so the ML models largely
    relearn the Pollution Index rule. Real-field validation is still pending.
 2. Severe class imbalance: Critical is a thin, rare region. Per-class recall is reported in
-   `results/summary.md`, together with the measured ceiling: random label flipping invents more than
+   `backend/results/summary.md`, together with the measured ceiling: random label flipping invents more than
    half of the Critical labels, so even a perfect model is capped well below 100% recall there.
    Refresh that section with `python evaluate.py --ceiling-only` (seconds, no retraining).
 3. The synthetic generator implements **no** sensor noise and **no** boundary oversampling; the
@@ -161,7 +208,33 @@ check each licence before adding one.
    automatically.
 7. No SHAP, no PDF export, no IoT ingest endpoint. Do not claim them.
 
+## Project and paper
+
+Mini-project, Saveetha Engineering College, Department of AI & ML (team 231). Mentor: Dr. P. Vijayan.
+Authors on the conference paper: Dr. P. Vijayan, Thirumalai K, Harineesha, Saran.
+
+`docs/PAPER_CLAIMS.md` lists every number the paper, report or slides may quote, with the file it
+comes from, plus the claims that are **not** supported. `docs/DEMO_SCRIPT.md` is the six-minute
+judge walkthrough and `docs/JUDGE_ONE_PAGER.md` is the printable handout.
+
+## Citation
+
+If you use this code or its results, cite the repository (and the conference paper once published).
+Metadata lives in `CITATION.cff`, and `.zenodo.json` is ready for a Zenodo DOI deposit.
+
+```bibtex
+@software{aquasentinelplus2026,
+  author  = {Vijayan, P. and Thirumalai, K and Harineesha and Saran},
+  title   = {AquaSentinel+: software-first water-quality decision support for coastal aquaculture},
+  year    = {2026},
+  version = {1.0.0},
+  license = {MIT},
+  url     = {https://github.com/thiruking/AquaSentinel-Plus}
+}
+```
+
 ## Licence and data provenance
 
-Code written for the AquaSentinel+ mini-project (Saveetha Engineering College, Dept. of AI & ML).
-All evaluation data in this repository is synthetic and generated by `backend/data_generator.py`.
+MIT — see [`LICENSE`](LICENSE). Code written for the AquaSentinel+ mini-project (Saveetha Engineering
+College, Dept. of AI & ML). All evaluation data in this repository is synthetic and generated by
+`backend/data_generator.py`; no real pond dataset is bundled, and no personal data is processed.

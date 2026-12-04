@@ -47,7 +47,7 @@ max_recall(c) = clean_count(c) * (1 - label_noise) / observed_count(c)
 
 For a rare class this collapses fast. The generated report states, per class, both
 `per_class_max_recall_pct` and `spurious_label_share_pct` (the share of that label the flipping
-invented). Read the current values in `results/summary.md` — do not quote stale ones.
+invented). Read the current values in `backend/results/summary.md` - do not quote stale ones.
 
 Consequence: on this synthetic dataset a **perfect** classifier still cannot reach a high Critical
 recall, and measured recall lands well below even that cap. That is why the project reports

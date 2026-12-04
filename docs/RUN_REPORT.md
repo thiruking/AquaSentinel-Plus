@@ -7,7 +7,7 @@
 **Driver:** `ego-browser` (headless Edge) against the real page and the real API — no mocks.
 
 Everything below was observed in that run. Numbers come from the API / `models/leaderboard.json`
-and `results/summary.md`; nothing is typed from memory.
+and `backend/results/summary.md`; nothing is typed from memory.
 
 ---
 

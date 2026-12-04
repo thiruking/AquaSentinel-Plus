@@ -23,7 +23,7 @@ ignore species differences; and their reported accuracy is often leakage-prone a
    technical or farmer wording.
 
 **Results** (synthetic data, 5,400 rows, 1,800 per species, 6 % label noise; from
-`models/leaderboard.json` for the served model at seed 42 and `results/summary.md` for the
+`models/leaderboard.json` for the served model at seed 42 and `backend/results/summary.md` for the
 means over seeds 42/43/44)
 
 | model | accuracy (seed 42) | macro F1 (seed 42) | accuracy, mean ± std over 3 seeds |
