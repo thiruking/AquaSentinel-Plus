@@ -1,0 +1,329 @@
+{
+  "generated_at": "2026-12-03T18:21:00+00:00",
+  "python": "3.10.11",
+  "source": "synthetic",
+  "dataset_size": 5400,
+  "n_train": 4320,
+  "n_test": 1080,
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "cv_method": "Stratified 5-fold CV macro-F1 on the training split only",
+  "accuracy_guard": 99.5,
+  "class_distribution": {
+    "counts": {
+      "Safe": 4077,
+      "Moderate": 1042,
+      "Critical": 281
+    },
+    "shares_pct": {
+      "Safe": 75.5,
+      "Moderate": 19.3,
+      "Critical": 5.2
+    },
+    "total": 5400
+  },
+  "ceiling": {
+    "label_noise": 0.06,
+    "max_reachable_recall_pct": 94.0,
+    "note": "A perfect model is capped by how many rows of a class still carry the true label after random flipping. per_class_max_recall_pct is computed from the noise-free class counts for the same seed, so it is exact for this generator; spurious_label_share_pct is the share of each label that the flip created.",
+    "class_shares_pct": {
+      "Safe": 75.5,
+      "Moderate": 19.3,
+      "Critical": 5.2
+    },
+    "per_class_max_recall_pct": {
+      "Safe": 99.42,
+      "Moderate": 86.42,
+      "Critical": 43.49
+    },
+    "spurious_label_share_pct": {
+      "Safe": 0.0,
+      "Moderate": 8.06,
+      "Critical": 53.74
+    }
+  },
+  "aggregated": {
+    "Random Forest": {
+      "accuracy_mean": 82.47,
+      "accuracy_std": 0.88,
+      "macro_f1_mean": 53.24,
+      "macro_f1_std": 0.97,
+      "weighted_f1_mean": 80.7,
+      "weighted_f1_std": 0.78,
+      "flagged_suspicious": false
+    },
+    "XGBoost": {
+      "accuracy_mean": 83.49,
+      "accuracy_std": 0.29,
+      "macro_f1_mean": 57.56,
+      "macro_f1_std": 0.62,
+      "weighted_f1_mean": 82.62,
+      "weighted_f1_std": 0.13,
+      "flagged_suspicious": false
+    },
+    "SVM": {
+      "accuracy_mean": 81.94,
+      "accuracy_std": 0.35,
+      "macro_f1_mean": 59.0,
+      "macro_f1_std": 1.06,
+      "weighted_f1_mean": 82.8,
+      "weighted_f1_std": 0.4,
+      "flagged_suspicious": false
+    },
+    "KNN": {
+      "accuracy_mean": 83.64,
+      "accuracy_std": 0.43,
+      "macro_f1_mean": 51.02,
+      "macro_f1_std": 0.75,
+      "weighted_f1_mean": 80.23,
+      "weighted_f1_std": 0.68,
+      "flagged_suspicious": false
+    },
+    "Decision Tree": {
+      "accuracy_mean": 76.39,
+      "accuracy_std": 3.11,
+      "macro_f1_mean": 52.58,
+      "macro_f1_std": 0.72,
+      "weighted_f1_mean": 77.75,
+      "weighted_f1_std": 1.74,
+      "flagged_suspicious": false
+    }
+  },
+  "best": {
+    "model": "XGBoost",
+    "class_labels": [
+      "Critical",
+      "Moderate",
+      "Safe"
+    ],
+    "confusion_matrix": [
+      [
+        4,
+        17,
+        35
+      ],
+      [
+        11,
+        150,
+        47
+      ],
+      [
+        8,
+        56,
+        752
+      ]
+    ],
+    "per_class_metrics": {
+      "Critical": {
+        "precision": 17.39,
+        "recall": 7.14,
+        "f1": 10.13,
+        "support": 56
+      },
+      "Moderate": {
+        "precision": 67.26,
+        "recall": 72.12,
+        "f1": 69.61,
+        "support": 208
+      },
+      "Safe": {
+        "precision": 90.17,
+        "recall": 92.16,
+        "f1": 91.15,
+        "support": 816
+      }
+    }
+  },
+  "per_seed": [
+    {
+      "seed": 42,
+      "best_model": "XGBoost",
+      "leaderboard": [
+        {
+          "model": "Random Forest",
+          "accuracy": 83.7,
+          "precision": 81.56,
+          "recall": 83.7,
+          "f1": 81.79,
+          "macro_f1": 54.56,
+          "cv_mean": 57.84,
+          "cv_std": 1.79,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "XGBoost",
+          "accuracy": 83.89,
+          "precision": 81.98,
+          "recall": 83.89,
+          "f1": 82.8,
+          "macro_f1": 56.96,
+          "cv_mean": 59.83,
+          "cv_std": 3.52,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "SVM",
+          "accuracy": 82.31,
+          "precision": 83.37,
+          "recall": 82.31,
+          "f1": 82.76,
+          "macro_f1": 57.79,
+          "cv_mean": 58.82,
+          "cv_std": 1.77,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "KNN",
+          "accuracy": 83.8,
+          "precision": 80.2,
+          "recall": 83.8,
+          "f1": 80.59,
+          "macro_f1": 51.41,
+          "cv_mean": 53.66,
+          "cv_std": 3.16,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "Decision Tree",
+          "accuracy": 80.74,
+          "precision": 80.05,
+          "recall": 80.74,
+          "f1": 80.15,
+          "macro_f1": 53.58,
+          "cv_mean": 53.18,
+          "cv_std": 1.63,
+          "flagged_suspicious": false
+        }
+      ]
+    },
+    {
+      "seed": 43,
+      "best_model": "SVM",
+      "leaderboard": [
+        {
+          "model": "Random Forest",
+          "accuracy": 82.04,
+          "precision": 80.5,
+          "recall": 82.04,
+          "f1": 80.25,
+          "macro_f1": 52.91,
+          "cv_mean": 53.42,
+          "cv_std": 2.8,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "XGBoost",
+          "accuracy": 83.33,
+          "precision": 82.0,
+          "recall": 83.33,
+          "f1": 82.49,
+          "macro_f1": 57.32,
+          "cv_mean": 55.89,
+          "cv_std": 1.25,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "SVM",
+          "accuracy": 81.48,
+          "precision": 83.36,
+          "recall": 81.48,
+          "f1": 82.33,
+          "macro_f1": 58.83,
+          "cv_mean": 58.75,
+          "cv_std": 2.05,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "KNN",
+          "accuracy": 84.07,
+          "precision": 81.26,
+          "recall": 84.07,
+          "f1": 80.83,
+          "macro_f1": 51.68,
+          "cv_mean": 49.53,
+          "cv_std": 1.14,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "Decision Tree",
+          "accuracy": 74.72,
+          "precision": 79.81,
+          "recall": 74.72,
+          "f1": 77.02,
+          "macro_f1": 52.25,
+          "cv_mean": 51.02,
+          "cv_std": 1.7,
+          "flagged_suspicious": false
+        }
+      ]
+    },
+    {
+      "seed": 44,
+      "best_model": "SVM",
+      "leaderboard": [
+        {
+          "model": "Random Forest",
+          "accuracy": 81.67,
+          "precision": 80.19,
+          "recall": 81.67,
+          "f1": 80.05,
+          "macro_f1": 52.25,
+          "cv_mean": 55.46,
+          "cv_std": 2.56,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "XGBoost",
+          "accuracy": 83.24,
+          "precision": 82.24,
+          "recall": 83.24,
+          "f1": 82.58,
+          "macro_f1": 58.41,
+          "cv_mean": 57.49,
+          "cv_std": 0.62,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "SVM",
+          "accuracy": 82.04,
+          "precision": 84.86,
+          "recall": 82.04,
+          "f1": 83.3,
+          "macro_f1": 60.38,
+          "cv_mean": 59.13,
+          "cv_std": 1.23,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "KNN",
+          "accuracy": 83.06,
+          "precision": 83.21,
+          "recall": 83.06,
+          "f1": 79.28,
+          "macro_f1": 49.98,
+          "cv_mean": 50.0,
+          "cv_std": 1.91,
+          "flagged_suspicious": false
+        },
+        {
+          "model": "Decision Tree",
+          "accuracy": 73.7,
+          "precision": 79.45,
+          "recall": 73.7,
+          "f1": 76.07,
+          "macro_f1": 51.9,
+          "cv_mean": 52.92,
+          "cv_std": 1.81,
+          "flagged_suspicious": false
+        }
+      ]
+    }
+  ],
+  "figures": [
+    "fig_confusion_matrix.png",
+    "fig_leaderboard.png"
+  ]
+}

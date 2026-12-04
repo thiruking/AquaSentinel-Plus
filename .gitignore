@@ -9,10 +9,15 @@ htmlcov/
 # Generated artifacts
 backend/models/*.pkl
 backend/models/*.json
-results/
 data/raw/*
 coverage-run.txt
 frontend/.inline-check.js
+
+# Evaluation output is committed on purpose (docs quote it), except throwaway runs.
+backend/results/*
+!backend/results/summary.md
+!backend/results/metrics.json
+!backend/results/fig_*.png
 
 # OS / editor
 .DS_Store
