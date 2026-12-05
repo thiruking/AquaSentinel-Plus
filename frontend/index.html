@@ -643,6 +643,187 @@ const PARAMS = [
   { key: "salinity",    label: "Salinity",          min: 0,  max: 40, step: 0.5,  value: 18,   unit: "ppt" }
 ];
 
+let demoOfflineMode = location.hostname.endsWith("github.io") && !window.AQUASENTINEL_API_BASE;
+
+const DEMO_RANGES = {
+  shrimp:  { ph: { min: 7.5, max: 8.5 }, do: { min: 5.0, max: 8.0 }, ammonia: { min: 0, max: 0.05 }, nitrate: { min: 0, max: 20 }, turbidity: { min: 25, max: 45 }, temperature: { min: 26, max: 33 }, salinity: { min: 10, max: 30 } },
+  tilapia: { ph: { min: 6.5, max: 9.0 }, do: { min: 4.0, max: 8.0 }, ammonia: { min: 0, max: 0.10 }, nitrate: { min: 0, max: 30 }, turbidity: { min: 20, max: 50 }, temperature: { min: 25, max: 32 }, salinity: { min: 0,  max: 10 } },
+  carp:    { ph: { min: 6.5, max: 8.5 }, do: { min: 5.0, max: 9.0 }, ammonia: { min: 0, max: 0.08 }, nitrate: { min: 0, max: 25 }, turbidity: { min: 15, max: 40 }, temperature: { min: 20, max: 30 }, salinity: { min: 0,  max: 5  } }
+};
+const DEMO_WEIGHTS = { ph: 0.15, do: 0.25, ammonia: 0.25, nitrate: 0.10, turbidity: 0.08, temperature: 0.10, salinity: 0.07 };
+
+function demoScore(reading, species, mode = "technical") {
+  const ranges = DEMO_RANGES[species] || DEMO_RANGES.shrimp;
+  const contributions = {};
+  let totalDev = 0;
+  let weightedSum = 0;
+  for (const p of PARAMS) {
+    const r = ranges[p.key];
+    const v = Number(reading[p.key]);
+    const width = Math.max(r.max - r.min, 1e-6);
+    let dev = 0;
+    if (v < r.min) dev = (r.min - v) / width;
+    else if (v > r.max) dev = (v - r.max) / width;
+    dev = Math.min(3.0, dev);
+    weightedSum += DEMO_WEIGHTS[p.key] * dev;
+    const devPct = Math.round(dev * 1000) / 10;
+    totalDev += devPct;
+    contributions[p.key] = { value: v, safe_range: [r.min, r.max], deviation_pct: devPct, contribution_share_pct: 0 };
+  }
+  for (const k of Object.keys(contributions)) {
+    contributions[k].contribution_share_pct = totalDev > 0 ? Math.round((contributions[k].deviation_pct / totalDev) * 1000) / 10 : 0;
+  }
+  const pi = Math.round(Math.min(100, 100 * weightedSum) * 10) / 10;
+  const band = pi >= 60 ? "Critical" : pi >= 30 ? "Moderate" : "Safe";
+  const ranked = Object.entries(contributions).filter(([, c]) => c.deviation_pct > 0).sort((a, b) => b[1].contribution_share_pct - a[1].contribution_share_pct);
+  const drivers = ranked.slice(0, 2).map(([k, c]) => k + " (" + c.contribution_share_pct.toFixed(1) + "%)").join(", ");
+  const explanation = band === "Safe" && !ranked.length
+    ? "Pollution Index " + pi + " (Safe): every parameter is inside the " + species + " safe range."
+    : band === "Safe"
+      ? "Pollution Index " + pi + " (Safe): minor deviation in " + drivers + ", still within the " + species + " Safe band."
+      : "Pollution Index " + pi + " (" + band + "); main contributors: " + drivers + ".";
+
+  const tipsTech = {
+    ammonia: "Ammonia is elevated: exchange 20-30% of the water and reduce feeding to cut nitrogen load.",
+    do: "Dissolved oxygen is low: activate paddlewheel aerators immediately and suspend feeding.",
+    ph: "pH is outside optimal range: buffer slowly with agricultural lime or water exchange.",
+    nitrate: "Nitrate is accumulating: schedule a partial water exchange and check biofilter load.",
+    turbidity: "Turbidity is out of range: reduce suspended solids and check algal bloom density.",
+    temperature: "Water temperature is stressing stock: increase aeration and shade/water depth.",
+    salinity: "Salinity drifted from target: blend fresh or brackish water gradually."
+  };
+  const tipsFarmer = {
+    ammonia: "Ammonia is high: change 20-30% pond water and feed less today.",
+    do: "Oxygen is low: turn on aerators right now and pause feeding.",
+    ph: "Water pH is off: add lime slowly or refresh pond water.",
+    nitrate: "Nitrate is building up: refresh part of the pond water.",
+    turbidity: "Water is too cloudy/clear: check plankton and sediment.",
+    temperature: "Water is too hot/cold: run aerators and keep water depth steady.",
+    salinity: "Salt level is off: adjust slowly with fresh or sea water."
+  };
+  const recommendations = band === "Safe"
+    ? [{ parameter: "routine", message: mode === "farmer" ? "Water is healthy. Keep normal feeding and daily checks." : "All parameters within safe operating bounds; maintain routine monitoring." }]
+    : (ranked.length ? ranked.slice(0, 3).map(([k]) => ({ parameter: k, message: (mode === "farmer" ? tipsFarmer : tipsTech)[k] })) : [{ parameter: "routine", message: "Re-measure water parameters before acting." }]);
+
+  return {
+    final_classification: band,
+    pollution_index: pi,
+    pollution_index_band: band,
+    contributions,
+    ml_prediction: band,
+    ml_confidence: 88.4,
+    anomaly: { is_anomaly: false, anomaly_score: 0.12, reason: "Static demo preview" },
+    trend_warnings: [],
+    consistency_note: null,
+    explanation,
+    recommendations
+  };
+}
+
+const DEMO_STORE = (() => {
+  const ponds = [
+    { id: "pond_a", name: "Pond A", species: "shrimp", location: "Demo farm - north" },
+    { id: "pond_b", name: "Pond B", species: "tilapia", location: "Demo farm - middle" },
+    { id: "pond_c", name: "Pond C", species: "carp", location: "Demo farm - south" }
+  ];
+  const baseReadings = {
+    pond_a: { ph: 7.9, do: 6.2, ammonia: 0.03, nitrate: 9, turbidity: 33, temperature: 28.5, salinity: 18 },
+    pond_b: { ph: 7.5, do: 6.0, ammonia: 0.04, nitrate: 12, turbidity: 32, temperature: 28.0, salinity: 4 },
+    pond_c: { ph: 7.4, do: 6.8, ammonia: 0.02, nitrate: 10, turbidity: 28, temperature: 25.0, salinity: 2 }
+  };
+  const history = {};
+  const alerts = [];
+  const now = Date.now();
+  for (const p of ponds) {
+    history[p.id] = [];
+    for (let i = 5; i >= 0; i--) {
+      const r = Object.assign({}, baseReadings[p.id]);
+      if (p.id === "pond_b" && i === 0) r.ammonia = 0.14;
+      const res = demoScore(r, p.species, "technical");
+      history[p.id].push({ timestamp: new Date(now - i * 1800000).toISOString(), reading: r, result: res });
+    }
+    const latest = history[p.id][history[p.id].length - 1];
+    p.latest_reading = latest.reading;
+    p.latest_result = latest.result;
+    if (latest.result.final_classification !== "Safe") {
+      alerts.push({ id: alerts.length + 1, pond_id: p.id, pond_name: p.name, classification: latest.result.final_classification, message: latest.result.explanation, timestamp: latest.timestamp, read: false });
+    }
+  }
+  return { ponds, history, alerts };
+})();
+
+async function demoApiResponse(path, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  const body = options.body ? JSON.parse(options.body) : {};
+  const jsonRes = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+
+  if (path === "/api/health") {
+    return jsonRes({ status: "ok", model_version: "Demo mode", trained_models: 5, mode: "static-preview" });
+  }
+  if (path === "/api/model/metrics") {
+    return fetch("assets/leaderboard.json");
+  }
+  if (path === "/api/auth/login" && method === "POST") {
+    if (body.email === "admin@aquasentinel.demo" && body.password === "demo1234") {
+      return jsonRes({ access_token: "demo-static-token", token_type: "bearer", name: "Thirumalai K", role: "admin" });
+    }
+    return jsonRes({ detail: "Invalid email or password." }, 401);
+  }
+  if (path === "/api/ponds") {
+    return jsonRes(DEMO_STORE.ponds);
+  }
+  if (path.startsWith("/api/species/") && path.endsWith("/ranges")) {
+    const sp = path.split("/")[3];
+    return jsonRes({ species: sp, ranges: DEMO_RANGES[sp] || DEMO_RANGES.shrimp });
+  }
+  if (path.startsWith("/api/history/")) {
+    const pid = path.split("/")[3];
+    return jsonRes(DEMO_STORE.history[pid] || []);
+  }
+  if (path === "/api/predict" && method === "POST") {
+    const pond = DEMO_STORE.ponds.find((p) => p.id === body.pond_id);
+    if (!pond) return jsonRes({ detail: "Pond not found" }, 404);
+    const reading = {};
+    for (const p of PARAMS) reading[p.key] = Number(body[p.key]);
+    const res = demoScore(reading, pond.species, body.mode || "technical");
+    const ts = new Date().toISOString();
+    DEMO_STORE.history[pond.id].push({ timestamp: ts, reading, result: res });
+    pond.latest_reading = reading;
+    pond.latest_result = res;
+    if (res.final_classification !== "Safe") {
+      DEMO_STORE.alerts.unshift({ id: DEMO_STORE.alerts.length + 1, pond_id: pond.id, pond_name: pond.name, classification: res.final_classification, message: res.explanation, timestamp: ts, read: false });
+    }
+    return jsonRes(Object.assign({}, res, { pond: pond.id, reading }));
+  }
+  if (path === "/api/alerts") {
+    return jsonRes(DEMO_STORE.alerts);
+  }
+  if (path.startsWith("/api/alerts/") && path.endsWith("/read") && method === "PATCH") {
+    const id = Number(path.split("/")[3]);
+    const item = DEMO_STORE.alerts.find((a) => a.id === id);
+    if (item) item.read = true;
+    return jsonRes({ ok: true });
+  }
+  if (path === "/api/assistant/status") {
+    return jsonRes({ configured: false, provider: "demo", model: "local-rules" });
+  }
+  if (path === "/api/assistant/chat" && method === "POST") {
+    const pond = DEMO_STORE.ponds.find((p) => p.id === body.pond_id) || DEMO_STORE.ponds[0];
+    const res = pond.latest_result;
+    const reply = res.explanation + "\n\nRecommended action: " + (res.recommendations[0] ? res.recommendations[0].message : "Monitor water quality.");
+    return jsonRes({ reply, source: "rules", model: "local-rules", disclaimer: "Static demo preview · advisory only." });
+  }
+  if (path.startsWith("/api/report/csv/")) {
+    const pid = path.split("/")[4];
+    const rows = (DEMO_STORE.history[pid] || []).map((e) =>
+      [e.timestamp, ...PARAMS.map((p) => e.reading[p.key]), e.result.pollution_index, e.result.final_classification].join(",")
+    );
+    const csv = ["timestamp," + PARAMS.map((p) => p.key).join(",") + ",pollution_index,classification", ...rows].join("\n");
+    return new Response(csv, { status: 200, headers: { "Content-Type": "text/csv" } });
+  }
+  return jsonRes({ detail: "Not found in demo mode" }, 404);
+}
+
 const $ = (id) => document.getElementById(id);
 
 function esc(value) {
@@ -658,7 +839,18 @@ async function api(path, options = {}) {
   const headers = Object.assign({}, options.headers);
   if (token) headers["Authorization"] = "Bearer " + token;
   if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
-  const response = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
+  let response;
+  if (demoOfflineMode) {
+    response = await demoApiResponse(path, options);
+  } else {
+    try {
+      response = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
+    } catch (_) {
+      demoOfflineMode = true;
+      $("health").textContent = "Demo mode · static preview";
+      response = await demoApiResponse(path, options);
+    }
+  }
   if (response.status === 401) {
     token = null;
     setSignedIn(false);

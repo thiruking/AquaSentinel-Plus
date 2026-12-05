@@ -1,0 +1,108 @@
+{
+  "best_model": "XGBoost",
+  "dataset_size": 5400,
+  "n_train": 4320,
+  "n_test": 1080,
+  "cv_method": "Stratified 5-fold CV macro-F1 on the training split only",
+  "class_labels": [
+    "Critical",
+    "Moderate",
+    "Safe"
+  ],
+  "confusion_matrix": [
+    [
+      4,
+      17,
+      35
+    ],
+    [
+      11,
+      150,
+      47
+    ],
+    [
+      8,
+      56,
+      752
+    ]
+  ],
+  "per_class_metrics": {
+    "Critical": {
+      "precision": 17.39,
+      "recall": 7.14,
+      "f1": 10.13,
+      "support": 56
+    },
+    "Moderate": {
+      "precision": 67.26,
+      "recall": 72.12,
+      "f1": 69.61,
+      "support": 208
+    },
+    "Safe": {
+      "precision": 90.17,
+      "recall": 92.16,
+      "f1": 91.15,
+      "support": 816
+    }
+  },
+  "leaderboard": [
+    {
+      "model": "Random Forest",
+      "accuracy": 83.7,
+      "precision": 81.56,
+      "recall": 83.7,
+      "f1": 81.79,
+      "macro_f1": 54.56,
+      "cv_mean": 57.84,
+      "cv_std": 1.79,
+      "flagged_suspicious": false
+    },
+    {
+      "model": "XGBoost",
+      "accuracy": 83.89,
+      "precision": 81.98,
+      "recall": 83.89,
+      "f1": 82.8,
+      "macro_f1": 56.96,
+      "cv_mean": 59.83,
+      "cv_std": 3.52,
+      "flagged_suspicious": false
+    },
+    {
+      "model": "SVM",
+      "accuracy": 82.31,
+      "precision": 83.37,
+      "recall": 82.31,
+      "f1": 82.76,
+      "macro_f1": 57.79,
+      "cv_mean": 58.82,
+      "cv_std": 1.77,
+      "flagged_suspicious": false
+    },
+    {
+      "model": "KNN",
+      "accuracy": 83.8,
+      "precision": 80.2,
+      "recall": 83.8,
+      "f1": 80.59,
+      "macro_f1": 51.41,
+      "cv_mean": 53.66,
+      "cv_std": 3.16,
+      "flagged_suspicious": false
+    },
+    {
+      "model": "Decision Tree",
+      "accuracy": 80.74,
+      "precision": 80.05,
+      "recall": 80.74,
+      "f1": 80.15,
+      "macro_f1": 53.58,
+      "cv_mean": 53.18,
+      "cv_std": 1.63,
+      "flagged_suspicious": false
+    }
+  ],
+  "seed": 42,
+  "accuracy_guard": 99.5
+}
