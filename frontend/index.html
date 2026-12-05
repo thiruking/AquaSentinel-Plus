@@ -107,6 +107,22 @@
 
   .error{color:var(--coral);font-weight:600;min-height:1.4em}
   .note{font-size:.86rem;color:var(--muted)}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+  .assistant-head{display:flex;gap:12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+  .assistant-head .note{margin:0}
+  .chat{display:grid;gap:12px;max-height:430px;overflow-y:auto;padding:16px;background:#fff;border:1px solid var(--line);margin-bottom:14px}
+  .chat-empty{margin:0;color:var(--muted);font-size:.95rem}
+  .bubble{max-width:82%;padding:11px 14px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem;line-height:1.55}
+  .bubble.user{justify-self:end;background:var(--ink);color:#fff;border-bottom-right-radius:2px}
+  .bubble.bot{justify-self:start;background:#eef4f1;border:1px solid var(--line);border-bottom-left-radius:2px}
+  .bubble.bot[data-pending="1"]{color:var(--muted);font-style:italic}
+  .bubble .src{display:block;margin-top:9px;font:600 .66rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .chat-suggestions{margin-bottom:10px}
+  .chat-form{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:stretch}
+  .chat-form input{font:1rem/1.4 var(--sans);padding:11px 12px;border:1px solid var(--line);background:#fff;color:var(--ink);width:100%}
+  .chat-form button{padding:11px 20px}
+  @media (max-width:640px){.chat-form{grid-template-columns:1fr}}
 
   dialog{border:1px solid var(--ink);padding:0;width:min(420px,92vw);background:var(--paper)}
   dialog::backdrop{background:rgba(6,20,24,.72)}
@@ -131,6 +147,7 @@
       <a href="#guide">Guide</a>
       <a href="#ponds">Ponds</a>
       <a href="#whatif">What-if</a>
+      <a href="#assistant">Assistant</a>
       <a href="#trends">Trends</a>
       <a href="#leaderboard">Models</a>
       <a href="#alerts">Alerts</a>
@@ -224,9 +241,37 @@
     </div>
   </section>
 
+  <section id="assistant">
+    <div class="wrap">
+      <div class="section-head"><span class="num">04</span><h2>Ask the pond assistant</h2></div>
+      <div class="panel">
+        <div class="assistant-head">
+          <p class="note" id="assistantContext">Answers use the latest reading of the pond selected in What-if.</p>
+          <span class="badge" id="assistantMode">guidance engine</span>
+        </div>
+        <div class="chat" id="chatLog" role="log" aria-live="polite" aria-relevant="additions text">
+          <p class="chat-empty" id="chatEmpty">Sign in, then ask what to do about the current reading.</p>
+        </div>
+        <div class="row chat-suggestions" id="chatSuggestions">
+          <button type="button" class="ghost" data-question="What can I do to solve this problem?" disabled>What can I do?</button>
+          <button type="button" class="ghost" data-question="Why is the pond in this state?" disabled>Why?</button>
+          <button type="button" class="ghost" data-question="Is it safe to keep feeding?" disabled>Keep feeding?</button>
+        </div>
+        <form class="chat-form" id="chatForm">
+          <label class="sr-only" for="chatInput">Your question about the pond</label>
+          <input id="chatInput" type="text" maxlength="1200" autocomplete="off"
+                 placeholder="Ask about pH, oxygen, ammonia, feeding…" disabled>
+          <button type="submit" id="chatSend" disabled>Ask</button>
+        </form>
+        <p class="error" id="chatError" role="alert"></p>
+        <p class="note" id="chatDisclaimer">Advisory only. Re-measure before acting.</p>
+      </div>
+    </div>
+  </section>
+
   <section id="trends">
     <div class="wrap">
-      <div class="section-head"><span class="num">04</span><h2>Pollution Index over time</h2></div>
+      <div class="section-head"><span class="num">05</span><h2>Pollution Index over time</h2></div>
       <div class="chart-box">
         <p class="chart-empty" id="trendEmpty">Sign in to see the Pollution Index history.</p>
         <canvas id="trendChart" aria-label="Pollution Index history chart" role="img"></canvas>
@@ -237,7 +282,7 @@
 
   <section id="leaderboard">
     <div class="wrap">
-      <div class="section-head"><span class="num">05</span><h2>Model leaderboard</h2></div>
+      <div class="section-head"><span class="num">06</span><h2>Model leaderboard</h2></div>
       <div style="overflow-x:auto"><table id="modelTable"><caption>Generated from models/leaderboard.json — never typed by hand.</caption></table></div>
       <div id="perClass" style="margin-top:26px"></div>
     </div>
@@ -245,14 +290,14 @@
 
   <section id="alerts">
     <div class="wrap">
-      <div class="section-head"><span class="num">06</span><h2>Alerts</h2></div>
+      <div class="section-head"><span class="num">07</span><h2>Alerts</h2></div>
       <ul class="alerts" id="alertList"><li>Sign in to load alerts.</li></ul>
     </div>
   </section>
 
   <section id="pipeline">
     <div class="wrap">
-      <div class="section-head"><span class="num">07</span><h2>How a reading is judged</h2></div>
+      <div class="section-head"><span class="num">08</span><h2>How a reading is judged</h2></div>
       <div class="pipeline">
         <div class="pipe-step"><b>Ingest</b>Seven parameters + pond species.</div>
         <div class="pipe-step"><b>Pollution Index</b>Weighted deviation from safe ranges.</div>
@@ -336,11 +381,18 @@ function setSignedIn(signedIn) {
     button.disabled = !signedIn;
   });
   $("pondSelect").disabled = !signedIn;
+  $("chatInput").disabled = !signedIn;
+  $("chatSend").disabled = !signedIn;
+  document.querySelectorAll("#chatSuggestions button").forEach((button) => {
+    button.disabled = !signedIn;
+  });
   if (!signedIn) {
     showPondPlaceholder();
     $("scenarioNote").textContent = "Sign in to run the one-click scenarios.";
     $("trendEmpty").textContent = "Sign in to see the Pollution Index history.";
     $("trendEmpty").hidden = false;
+    $("assistantMode").textContent = "guidance engine";
+    resetChat("Sign in to ask about the current reading.");
   } else {
     $("scenarioNote").textContent = "One click sets all seven values for the selected pond and runs it.";
   }
@@ -433,6 +485,11 @@ async function loadPonds() {
   }
   select.value = currentPond;
   buildSliders();
+  updateAssistantContext();
+  if (!chatHistory.length) {
+    resetChat("Ask me about the latest reading of " + pondLabel(currentPond) +
+      " — the verdict, why it happened, or what to do first.");
+  }
 }
 
 /* ---------- sliders ---------- */
@@ -541,6 +598,8 @@ document.querySelectorAll("#scenarioRow button[data-scenario]").forEach((button)
 
 $("pondSelect").addEventListener("change", (event) => {
   currentPond = event.target.value;
+  updateAssistantContext();
+  resetChat("Now answering for " + pondLabel(currentPond) + ".");
   loadHistory();
 });
 
@@ -729,9 +788,125 @@ async function loadAlerts() {
   }
 }
 
+/* ---------- assistant ---------- */
+let chatHistory = [];
+
+function pondLabel(pondId) {
+  const option = [...$("pondSelect").options].find((item) => item.value === pondId);
+  return option ? option.textContent : pondId;
+}
+
+function updateAssistantContext() {
+  const pondId = $("pondSelect").value;
+  $("assistantContext").textContent = pondId
+    ? "Answers use the latest stored reading of " + pondLabel(pondId) + "."
+    : "Sign in to ask about a pond.";
+}
+
+function addBubble(role, text, source) {
+  const log = $("chatLog");
+  const empty = $("chatEmpty");
+  if (empty) empty.remove();
+  const bubble = document.createElement("div");
+  bubble.className = "bubble " + (role === "user" ? "user" : "bot");
+  // textContent, never innerHTML: an LLM reply is untrusted text.
+  bubble.textContent = text;
+  if (source) {
+    const tag = document.createElement("span");
+    tag.className = "src";
+    tag.textContent = source;
+    bubble.appendChild(tag);
+  }
+  log.appendChild(bubble);
+  log.scrollTop = log.scrollHeight;
+  return bubble;
+}
+
+function resetChat(message) {
+  chatHistory = [];
+  $("chatLog").innerHTML = "";
+  if (message) addBubble("bot", message, null);
+}
+
+async function loadAssistantStatus() {
+  if (!token) return;
+  try {
+    const data = await (await api("/api/assistant/status")).json();
+    $("assistantMode").textContent = data.configured ? "AI · " + data.model : "guidance engine";
+  } catch (error) {
+    $("assistantMode").textContent = "guidance engine";
+  }
+}
+
+async function sendQuestion(question) {
+  question = (question || "").trim();
+  if (!question) return;
+  if (!token) {
+    $("loginDialog").showModal();
+    return;
+  }
+  const pondId = $("pondSelect").value;
+  if (!pondId) {
+    $("chatError").textContent = "Choose a pond first.";
+    return;
+  }
+
+  $("chatError").textContent = "";
+  addBubble("user", question, null);
+  chatHistory.push({ role: "user", content: question });
+  // The backend accepts at most six previous turns; exclude the question we
+  // just added because it is sent separately as "message".
+  const history = chatHistory.slice(-7, -1);
+
+  const pending = addBubble("bot", "Thinking…", null);
+  pending.dataset.pending = "1";
+  $("chatSend").disabled = true;
+
+  try {
+    const response = await api("/api/assistant/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        pond_id: pondId,
+        message: question,
+        mode: $("modeSelect").value,
+        history
+      })
+    });
+    const body = await response.json();
+    pending.remove();
+    const source = body.source === "llm"
+      ? "AI · " + body.model
+      : body.source === "rules-fallback"
+        ? "guidance engine · provider unavailable"
+        : "guidance engine";
+    addBubble("bot", body.reply, source);
+    chatHistory.push({ role: "assistant", content: body.reply });
+    if (chatHistory.length > 12) chatHistory = chatHistory.slice(-12);
+    if (body.disclaimer) $("chatDisclaimer").textContent = body.disclaimer;
+  } catch (error) {
+    pending.remove();
+    $("chatError").textContent = error.message;
+    chatHistory.pop();
+  } finally {
+    $("chatSend").disabled = !token;
+  }
+}
+
+$("chatForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = $("chatInput");
+  const question = input.value;
+  input.value = "";
+  sendQuestion(question);
+});
+
+document.querySelectorAll("#chatSuggestions button[data-question]").forEach((button) => {
+  button.addEventListener("click", () => sendQuestion(button.dataset.question));
+});
+
 async function refreshAll() {
   if (!token) return;
-  await Promise.all([loadPonds(), loadHistory(), loadLeaderboard(), loadAlerts()]);
+  await Promise.all([loadPonds(), loadHistory(), loadLeaderboard(), loadAlerts(), loadAssistantStatus()]);
 }
 
 if (location.protocol === "file:") {

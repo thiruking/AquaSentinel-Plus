@@ -176,6 +176,50 @@ timestamp,ph,do,ammonia,nitrate,turbidity,temperature,salinity,pollution_index,c
 Generates a random realistic reading for the pond's species, classifies it and stores it. Same body
 as `/api/predict` minus the input fields, plus no `recommendations`. The dashboard does not call it.
 
+## Pond assistant (all require auth)
+
+### `GET /api/assistant/status`
+
+```json
+{ "configured": true, "model": "llama-3.3-70b-versatile", "provider": "api.groq.com" }
+```
+
+`configured` is `false` with `null` model/provider when no provider key is set. The key itself is
+never returned.
+
+### `POST /api/assistant/chat`
+
+```json
+{ "pond_id": "pond_a", "message": "What can I do to solve this problem?",
+  "mode": "farmer", "history": [ { "role": "user", "content": "..." } ] }
+```
+
+| field | notes |
+|---|---|
+| `pond_id` | must exist and have at least one stored reading (`409` otherwise) |
+| `message` | 1–1200 characters after trimming; blank is `422` |
+| `mode` | `technical` \| `farmer` (default `farmer`) |
+| `history` | optional, at most 6 turns, roles restricted to `user` \| `assistant` |
+
+`200`:
+
+```json
+{
+  "reply": "Right now Pond A — Shrimp (P. vannamei) — is Critical at Pollution Index 100.0/100. ...",
+  "source": "llm",
+  "model": "llama-3.3-70b-versatile",
+  "pond_id": "pond_a",
+  "classification": "Critical",
+  "pollution_index": 100.0,
+  "disclaimer": "Advisory only. Re-measure before acting, and follow local aquaculture extension guidance for any treatment or dosage."
+}
+```
+
+`source` is `llm` when an OpenAI-compatible provider answered, `rules` when no key is configured, and
+`rules-fallback` when the provider was configured but the call failed. In the last two cases `model` is
+`null` and the reply is built deterministically from the stored classification result and the same
+recommendations the dashboard shows. Limited to 20 messages per 60 s per signed-in user, then `429`.
+
 ## Environment variables
 
 | variable | default | purpose |
@@ -184,6 +228,12 @@ as `/api/predict` minus the input fields, plus no `recommendations`. The dashboa
 | `AQUASENTINEL_CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | comma-separated allow-list |
 | `AQUASENTINEL_MODEL_DIR` | `models` | where artifacts are read/written |
 | `AQUASENTINEL_SKIP_TRAIN` | unset | `1` disables startup training (tests) |
+| `AQUASENTINEL_LLM_API_KEY` | unset | provider key; enables the LLM answer path |
+| `AQUASENTINEL_LLM_BASE_URL` | `https://api.groq.com/openai/v1` | OpenAI-compatible base URL |
+| `AQUASENTINEL_LLM_MODEL` | `llama-3.3-70b-versatile` | model id sent to the provider |
+| `AQUASENTINEL_LLM_TIMEOUT` | `20` | provider timeout in seconds |
+| `AQUASENTINEL_LLM_MAX_TOKENS` | `420` | reply token cap |
+| `AQUASENTINEL_SKIP_ENV_FILE` | unset | `1` disables `.env.local` loading (tests) |
 
 ## Curl walkthrough
 
@@ -199,4 +249,8 @@ curl -s -X POST localhost:8000/api/predict -H "Authorization: Bearer $TOKEN" \
   -d '{"pond_id":"pond_a","ph":7.9,"do":6.2,"ammonia":0.03,"nitrate":9,"turbidity":33,"temperature":28.5,"salinity":18}'
 
 curl -s -o pond_a.csv localhost:8000/api/report/csv/pond_a -H "Authorization: Bearer $TOKEN"
+
+curl -s -X POST localhost:8000/api/assistant/chat -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"pond_id":"pond_a","message":"What can I do to solve this problem?","mode":"farmer"}'
 ```

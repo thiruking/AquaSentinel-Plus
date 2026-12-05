@@ -31,9 +31,11 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from anomaly_detector import train_anomaly_detectors
+from assistant import answer as assistant_answer
+from assistant import get_config as assistant_config
 from classifier import classify_reading
 from data_loader import load_for_training
 from model_training import train_and_evaluate
@@ -66,6 +68,12 @@ CORS_ORIGINS = [
 LOGIN_WINDOW_SECONDS = 60
 LOGIN_MAX_ATTEMPTS = 5
 _login_attempts: dict[str, list[float]] = defaultdict(list)
+
+# The assistant calls a paid/free-tier provider, so it is rate limited per user
+# rather than per IP: one shared demo login should not exhaust the quota.
+ASSISTANT_WINDOW_SECONDS = 60
+ASSISTANT_MAX_REQUESTS = 20
+_assistant_attempts: dict[str, list[float]] = defaultdict(list)
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -129,6 +137,26 @@ class PredictRequest(BaseModel):
 
     def reading(self) -> dict:
         return {parameter: getattr(self, parameter) for parameter in PARAMETERS}
+
+
+class AssistantMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1200)
+
+
+class AssistantRequest(BaseModel):
+    pond_id: str
+    message: str = Field(min_length=1, max_length=1200)
+    mode: Literal["technical", "farmer"] = "farmer"
+    history: list[AssistantMessage] = Field(default_factory=list, max_length=6)
+
+    @field_validator("message")
+    @classmethod
+    def _message_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("message must not be blank")
+        return value
 
 
 @asynccontextmanager
@@ -353,6 +381,19 @@ def _check_login_rate(ip: str) -> None:
     _login_attempts[ip] = attempts
 
 
+def _check_assistant_rate(who: str) -> None:
+    now = time.time()
+    attempts = [stamp for stamp in _assistant_attempts[who] if now - stamp < ASSISTANT_WINDOW_SECONDS]
+    if len(attempts) >= ASSISTANT_MAX_REQUESTS:
+        _assistant_attempts[who] = attempts
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many assistant messages. Wait a minute and try again.",
+        )
+    attempts.append(now)
+    _assistant_attempts[who] = attempts
+
+
 def _issue_token(user: dict, email: str) -> str:
     payload = {
         "sub": email,
@@ -484,6 +525,58 @@ def predict(request: PredictRequest, user: dict = Depends(current_user)):
         **result,
         "recommendations": get_recommendations(result["contributions"], result["final_classification"], request.mode),
     }
+
+
+@app.get("/api/assistant/status")
+def assistant_status(user: dict = Depends(current_user)):
+    """Report whether the optional LLM provider is configured. Never returns the key."""
+    config = assistant_config()
+    return {
+        "configured": config.configured,
+        "model": config.model if config.configured else None,
+        "provider": config.provider if config.configured else None,
+    }
+
+
+@app.post("/api/assistant/chat")
+def assistant_chat(request: AssistantRequest, user: dict = Depends(current_user)):
+    """Answer a question about the latest stored reading of one pond.
+
+    The answer is grounded in the same classification result the dashboard
+    shows. Without a provider key, or when the provider call fails, the
+    response falls back to the deterministic rule-based answer instead of an
+    error, so the panel still helps during a demo.
+    """
+    pond = PONDS.get(request.pond_id)
+    if pond is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown pond")
+
+    entries = HISTORY[pond["id"]]
+    if not entries:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No readings for this pond yet. Run a prediction first.",
+        )
+
+    _check_assistant_rate(user.get("email") or "anonymous")
+
+    latest = entries[-1]
+    result = latest["result"]
+    recommendations = get_recommendations(
+        result["contributions"], result["final_classification"], request.mode
+    )
+    recent = [entry["result"]["pollution_index"] for entry in entries[-6:]]
+
+    return assistant_answer(
+        pond=pond,
+        reading=latest["reading"],
+        result=result,
+        recommendations=recommendations,
+        question=request.message,
+        mode=request.mode,
+        history=[message.model_dump() for message in request.history],
+        recent_indices=recent,
+    )
 
 
 @app.get("/api/history/{pond_id}")

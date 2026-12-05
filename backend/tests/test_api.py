@@ -13,6 +13,9 @@ from fastapi.testclient import TestClient
 # Must be set before ``main`` is imported by the fixtures below.
 os.environ["AQUASENTINEL_SKIP_TRAIN"] = "1"
 os.environ["AQUASENTINEL_SECRET"] = "test-secret"
+# A developer's real provider key or local .env.local must never reach a test.
+os.environ["AQUASENTINEL_SKIP_ENV_FILE"] = "1"
+os.environ.pop("AQUASENTINEL_LLM_API_KEY", None)
 
 DEMO_EMAIL = "admin@aquasentinel.demo"
 DEMO_PASSWORD = "demo1234"
@@ -55,8 +58,10 @@ def _reset_rate_limit(client):
     import main
 
     main._login_attempts.clear()
+    main._assistant_attempts.clear()
     yield
     main._login_attempts.clear()
+    main._assistant_attempts.clear()
 
 
 @pytest.fixture
@@ -378,3 +383,151 @@ def test_seeded_alerts_do_not_repeat_the_same_state():
         ]
         assert len(states) == len(set(states)), (pond_id, states)
     assert len(main.ALERTS) <= 2 * len(main.PONDS)
+
+
+# --------------------------------------------------------------- assistant
+
+
+@pytest.fixture
+def rules_only(monkeypatch):
+    """Force the assistant onto the deterministic rules path."""
+    import assistant
+
+    monkeypatch.delenv("AQUASENTINEL_LLM_API_KEY", raising=False)
+    monkeypatch.setattr(assistant, "_env_file_loaded", True)
+    return assistant
+
+
+@pytest.fixture
+def stubbed_provider(monkeypatch):
+    """Configure a fake OpenAI-compatible provider and capture its prompt."""
+    import assistant
+
+    monkeypatch.setenv("AQUASENTINEL_LLM_API_KEY", "gsk_test_key_not_a_real_secret")
+    monkeypatch.setenv("AQUASENTINEL_LLM_MODEL", "test-model")
+    monkeypatch.setattr(assistant, "_env_file_loaded", True)
+    captured: dict = {}
+
+    def fake_post(url, payload, headers, timeout):
+        captured["payload"] = payload
+        captured["url"] = url
+        return {"choices": [{"message": {"content": "Stubbed provider reply."}}]}
+
+    monkeypatch.setattr(assistant, "_post_json", fake_post)
+    return captured
+
+
+def test_assistant_endpoints_require_auth(client):
+    assert client.get("/api/assistant/status").status_code == 401
+    assert client.post("/api/assistant/chat", json={"pond_id": "pond_a", "message": "hi"}).status_code == 401
+
+
+def test_assistant_status_reports_an_unconfigured_provider(client, auth, rules_only):
+    body = client.get("/api/assistant/status", headers=auth).json()
+    assert body == {"configured": False, "model": None, "provider": None}
+
+
+def test_assistant_status_never_returns_the_key(client, auth, stubbed_provider):
+    response = client.get("/api/assistant/status", headers=auth)
+    assert response.status_code == 200
+    assert response.json()["configured"] is True
+    assert response.json()["model"] == "test-model"
+    assert "gsk_test_key" not in response.text
+
+
+def test_assistant_chat_answers_from_rules_without_a_key(client, auth, rules_only):
+    response = client.post(
+        "/api/assistant/chat",
+        json={"pond_id": "pond_a", "message": "What can I do to solve this problem?"},
+        headers=auth,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "rules"
+    assert body["model"] is None
+    assert body["pond_id"] == "pond_a"
+    assert body["classification"] in {"Safe", "Moderate", "Critical"}
+    assert body["reply"].strip()
+    assert body["disclaimer"] in body["reply"]
+
+
+def test_assistant_chat_uses_the_provider_and_grounds_the_prompt(client, auth, stubbed_provider):
+    response = client.post(
+        "/api/assistant/chat",
+        json={
+            "pond_id": "pond_b",
+            "message": "Ammonia looks high, what now?",
+            "mode": "farmer",
+            "history": [{"role": "user", "content": "hello"}],
+        },
+        headers=auth,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "llm"
+    assert body["model"] == "test-model"
+    assert body["reply"] == "Stubbed provider reply."
+    system = stubbed_provider["payload"]["messages"][0]["content"]
+    assert "Pond B" in system
+    assert "tilapia" in system.lower()
+    assert "Recommended actions" in system
+
+
+def test_assistant_chat_unknown_pond_is_404(client, auth, rules_only):
+    response = client.post(
+        "/api/assistant/chat", json={"pond_id": "pond_z", "message": "hi"}, headers=auth
+    )
+    assert response.status_code == 404
+
+
+def test_assistant_chat_without_history_is_409(client, auth, rules_only):
+    import main
+
+    with pytest.MonkeyPatch.context() as patcher:
+        patcher.setitem(main.HISTORY, "pond_c", [])
+        response = client.post(
+            "/api/assistant/chat", json={"pond_id": "pond_c", "message": "hi"}, headers=auth
+        )
+    assert response.status_code == 409
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"pond_id": "pond_a", "message": ""},
+        {"pond_id": "pond_a", "message": "   "},
+        {"pond_id": "pond_a", "message": "x" * 1201},
+        {"pond_id": "pond_a", "message": "hi", "mode": "pirate"},
+        {"pond_id": "pond_a", "message": "hi", "history": [{"role": "system", "content": "x"}]},
+        {
+            "pond_id": "pond_a",
+            "message": "hi",
+            "history": [{"role": "user", "content": "x"}] * 7,
+        },
+    ],
+)
+def test_assistant_chat_rejects_bad_payloads_with_422(client, auth, rules_only, payload):
+    response = client.post("/api/assistant/chat", json=payload, headers=auth)
+    assert response.status_code == 422
+
+
+def test_assistant_chat_is_rate_limited(client, auth, rules_only):
+    import main
+
+    for _ in range(main.ASSISTANT_MAX_REQUESTS):
+        response = client.post(
+            "/api/assistant/chat", json={"pond_id": "pond_a", "message": "status"}, headers=auth
+        )
+        assert response.status_code == 200
+    blocked = client.post(
+        "/api/assistant/chat", json={"pond_id": "pond_a", "message": "status"}, headers=auth
+    )
+    assert blocked.status_code == 429
+
+
+def test_assistant_chat_does_not_echo_the_provider_key(client, auth, stubbed_provider):
+    response = client.post(
+        "/api/assistant/chat", json={"pond_id": "pond_a", "message": "status"}, headers=auth
+    )
+    assert "gsk_test_key_not_a_real_secret" not in response.text
+

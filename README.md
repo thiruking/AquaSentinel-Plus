@@ -33,6 +33,9 @@ Seven parameters — `ph`, `do` (mg/L), `ammonia` (mg/L), `nitrate` (mg/L), `tur
   judged differently and the corrective actions are written twice: technical and farmer wording.
 - **Honest model comparison.** Five classifiers on one leakage-free split, selected by cross-validated
   macro-F1 — with per-class metrics and a measured label-noise ceiling published, not hidden.
+- **Grounded assistant.** A chat panel answers "what can I do about this?" from the current verdict,
+  its contributions and the rule engine's actions. With a provider key it uses an OpenAI-compatible
+  model; without one it answers deterministically from the same data, so the demo never dead-ends.
 
 ## Results at a glance
 
@@ -85,6 +88,7 @@ backend/                see docs/ARCHITECTURE.md for the module contracts
   anomaly_detector.py   per-species Isolation Forest
   trend_analysis.py     gradual-drift detection
   recommendations.py    technical / farmer corrective actions
+  assistant.py          grounded pond Q&A (OpenAI-compatible LLM, deterministic rules fallback)
   classifier.py         decision fusion
   main.py               FastAPI app (JWT auth, rate-limited login, CORS allow-list, validation)
   evaluate.py           writes results/metrics.json, results/summary.md, 300-dpi figures
@@ -125,6 +129,20 @@ cd frontend
 python -m http.server 3000        # open http://localhost:3000
 ```
 
+The assistant works without a key: it answers from the rule engine. To let it use an
+OpenAI-compatible model (Groq by default; OpenRouter and a local Ollama server also work), copy the
+template and fill in the key. `.env.local` is git-ignored and is read at startup:
+
+```bash
+cp .env.example .env.local        # then set AQUASENTINEL_LLM_API_KEY
+```
+
+Check the provider without printing the key (from `backend/`):
+
+```bash
+python assistant.py --check
+```
+
 Demo account: `admin@aquasentinel.demo` / `demo1234`. Storage is in memory, so a restart resets
 history and alerts.
 
@@ -134,7 +152,7 @@ Evaluate and test:
 cd backend
 python evaluate.py                # results/metrics.json + results/summary.md + figures
 python evaluate.py --ceiling-only # refresh the class distribution and noise ceiling only
-python -m pytest -q               # 132 passed, 95 % coverage
+python -m pytest -q               # 163 passed
 python -m pytest --cov=. --cov-report=term-missing
 ```
 
@@ -144,9 +162,9 @@ python -m pytest --cov=. --cov-report=term-missing
 Frontend checks (from the repository root; `--render` needs the API and static server running):
 
 ```bash
-python scripts/check_frontend.py            # 18 static checks: node --check + structural invariants
-python scripts/check_frontend.py --render   # 27 checks, also inspects the DOM in headless Edge/Chrome
-python scripts/smoke_api.py                 # 27 live endpoint checks against :8000
+python scripts/check_frontend.py            # 21 static checks: node --check + structural invariants
+python scripts/check_frontend.py --render   # 31 checks, also inspects the DOM in headless Edge/Chrome
+python scripts/smoke_api.py                 # 36 live endpoint checks against :8000
 ```
 
 `scripts/check_frontend.py` and `scripts/smoke_api.py` are what CI runs without a browser driver;
@@ -169,6 +187,8 @@ Auth is `Authorization: Bearer <JWT>` (HS256, 24 h). Interactive docs: `/docs`.
 | `PATCH /api/alerts/{id}/read` | yes | marks an alert read |
 | `GET /api/model/metrics` | no | `models/leaderboard.json` |
 | `GET /api/report/csv/{pond_id}` | yes | CSV download of one pond's history |
+| `GET /api/assistant/status` | yes | whether a provider key is configured (never the key) |
+| `POST /api/assistant/chat` | yes | grounded answer about the latest reading; 20/min per user |
 | `POST /api/simulate/{pond_id}` | yes | random realistic reading (not used by the dashboard) |
 
 ## Using real data
@@ -207,6 +227,10 @@ check each licence before adding one.
    endpoint the dashboard calls, but sign-in → predict → CSV download is not clicked through
    automatically.
 7. No SHAP, no PDF export, no IoT ingest endpoint. Do not claim them.
+8. The assistant is a convenience layer over the stored result, not part of the classifier. Its
+   answer quality is **not** evaluated: there is no user study and no ground-truth answer set. With a
+   provider key the wording comes from an external model and can be wrong; the grounded context and
+   the safety prompt reduce that risk but do not remove it. The rule-based fallback is deterministic.
 
 ## Project and paper
 

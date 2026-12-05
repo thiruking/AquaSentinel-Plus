@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HTML_PATH = ROOT / "frontend" / "index.html"
-SECTIONS = ["home", "guide", "ponds", "whatif", "trends", "leaderboard", "alerts", "pipeline"]
+SECTIONS = ["home", "guide", "ponds", "whatif", "assistant", "trends", "leaderboard", "alerts", "pipeline"]
 PARAMETERS = ["ph", "do", "ammonia", "nitrate", "turbidity", "temperature", "salinity"]
 
 BROWSER_CANDIDATES = [
@@ -58,7 +58,7 @@ def static_checks() -> tuple[list[tuple[str, bool, str]], bool]:
         ("api base can be overridden", "window.AQUASENTINEL_API_BASE" in html, ""),
         ("JWT kept in a JS variable", "let token = null;" in html, ""),
         ("no localStorage use", "localStorage" not in html, ""),
-        ("all eight sections present", all(f'id="{name}"' in html for name in SECTIONS), ""),
+        ("all nine sections present", all(f'id="{name}"' in html for name in SECTIONS), ""),
         ("seven sliders", all(f'"{name}"' in source for name in PARAMETERS), ""),
         ("predict posts pond_id", "pond_id:" in source, ""),
         ("uses /api/model/metrics", "/api/model/metrics" in source, ""),
@@ -72,6 +72,17 @@ def static_checks() -> tuple[list[tuple[str, bool, str]], bool]:
             "",
         ),
         ("scenarios use the species ranges endpoint", "/api/species/" in source and "/ranges" in source, ""),
+        ("assistant posts to /api/assistant/chat", "/api/assistant/chat" in source, ""),
+        (
+            "assistant log is a live region",
+            'id="chatLog"' in html and 'aria-live="polite"' in html and 'role="log"' in html,
+            "",
+        ),
+        (
+            "assistant replies are rendered as text, not HTML",
+            "bubble.textContent = text" in source and "innerHTML = body" not in source,
+            "",
+        ),
         (
             "file:// opening is explained instead of failing silently",
             'location.protocol === "file:"' in source and 'id="serveBanner"' in html,
@@ -112,7 +123,14 @@ def render_checks(url: str) -> list[tuple[str, bool, str]] | None:
     return [
         ("page renders the hero headline", "one honest verdict" in dom, ""),
         ("seven sliders are built by JS", slider_ids == set(PARAMETERS), ",".join(sorted(slider_ids))),
-        ("eight sections render", len(re.findall(r"<section", dom)) == 8, str(len(re.findall(r"<section", dom)))),
+        ("nine sections render", len(re.findall(r"<section", dom)) == 9, str(len(re.findall(r"<section", dom)))),
+        (
+            "assistant panel waits for sign-in",
+            (lambda tag: tag is not None and "disabled" in tag.group(0))(
+                re.search(r'<input[^>]*id="chatInput"[^>]*>', dom)
+            ),
+            "",
+        ),
         (
             "API health badge resolved in the browser",
             bool(health_text) and "offline" not in health_text.lower() and "checking" not in health_text.lower(),

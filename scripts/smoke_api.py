@@ -121,6 +121,34 @@ def main() -> int:
           ranges.text[:120])
     check("unknown species ranges are 404", client.get("/api/species/nope/ranges").status_code == 404)
 
+    check("assistant status needs auth", client.get("/api/assistant/status").status_code == 401)
+    status = client.get("/api/assistant/status", headers=headers)
+    check("assistant status is reported",
+          status.status_code == 200 and "configured" in status.json(), status.text[:120])
+    chat = client.post(
+        "/api/assistant/chat",
+        json={"pond_id": "pond_a", "message": "What can I do to solve this problem?", "mode": "farmer"},
+        headers=headers,
+    )
+    check("assistant answers a question", chat.status_code == 200, chat.text[:160])
+    chat_body = chat.json()
+    latest = next(
+        pond for pond in client.get("/api/ponds", headers=headers).json() if pond["id"] == "pond_a"
+    )["latest_result"]
+    check("assistant reply is grounded in the stored verdict",
+          chat_body.get("classification") == latest["final_classification"],
+          f"{chat_body.get('classification')} vs {latest['final_classification']}")
+    check("assistant returns a non-empty reply", bool(chat_body.get("reply", "").strip()))
+    check("assistant names its source",
+          chat_body.get("source") in {"llm", "rules", "rules-fallback"}, str(chat_body.get("source")))
+    check("assistant response never contains a provider key", "gsk_" not in chat.text)
+    check("assistant unknown pond is 404",
+          client.post("/api/assistant/chat", json={"pond_id": "pond_z", "message": "hi"},
+                      headers=headers).status_code == 404)
+    check("assistant rejects a blank message",
+          client.post("/api/assistant/chat", json={"pond_id": "pond_a", "message": "  "},
+                      headers=headers).status_code == 422)
+
     failures = [item for item in checks if not item[1]]
     for name, ok, detail in checks:
         print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  [{detail}]" if detail and not ok else ""))

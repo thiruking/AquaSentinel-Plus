@@ -19,6 +19,11 @@ backend/results/*
 !backend/results/metrics.json
 !backend/results/fig_*.png
 
+# Local secrets (the assistant key lives here, never in git)
+.env
+.env.*
+!.env.example
+
 # OS / editor
 .DS_Store
 Thumbs.db

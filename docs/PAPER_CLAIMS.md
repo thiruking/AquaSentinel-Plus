@@ -71,6 +71,20 @@ for this dataset. Report the per-class table and the ceiling together.
 - Three demo scenarios (healthy, ammonia spike, pond crash) are computed from the species ranges
   served by the API, not from a duplicated table in JavaScript.
 
+## Pond assistant (feature, not an evaluated result)
+
+| Claim | Support |
+|---|---|
+| The dashboard includes a chat panel that answers questions about the latest stored reading | `frontend/index.html` (`#assistant`), `backend/assistant.py` |
+| With no provider key, answers come from a deterministic rule engine over the stored verdict, contributions and recommendations | `assistant.rules_answer`, `backend/tests/test_assistant.py` |
+| With a key, the provider receives a grounded context block and is not asked to compute the verdict | `assistant.build_context`, `assistant.SYSTEM_PROMPT` |
+| The prompt forbids medicine, antibiotic, pesticide and dosage advice and defers to a local extension officer | `assistant.SYSTEM_PROMPT` |
+| The provider key is never returned or logged | `test_the_key_never_appears_in_the_answer_or_the_logs`, `test_assistant_chat_does_not_echo_the_provider_key` |
+| The assistant is limited to 20 messages per minute per signed-in user | `test_assistant_chat_is_rate_limited` |
+
+Do **not** claim assistant accuracy, a usability score, or that it improves decisions: no such study
+was run. Do not describe the assistant as part of the classification pipeline.
+
 ## Claims that are NOT supported — do not write them
 
 1. Real-field or real-pond accuracy. No real dataset is integrated.
@@ -81,3 +95,5 @@ for this dataset. Report the per-class table and the ceiling together.
 6. PDF report export.
 7. Detection of specific pathogens, diseases, or chemical concentrations.
 8. That the model is validated by aquaculture domain experts.
+9. Assistant answer accuracy, usability, or a measured improvement in decisions. The panel is a
+   convenience layer over the stored result; no user study or answer ground truth exists.

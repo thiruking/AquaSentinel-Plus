@@ -44,6 +44,7 @@ only module that combines signals; `main` never computes a verdict itself.
 | `anomaly_detector.py` | per-species Isolation Forest | `train_anomaly_detectors`, `detect_anomaly` | fail when an artifact is missing |
 | `trend_analysis.py` | gradual drift | `analyze_trend` | warn without ≥3 readings |
 | `recommendations.py` | corrective actions | `get_recommendations` | invent a cause not in the contributions |
+| `assistant.py` | grounded Q&A over the latest stored result | `answer`, `build_context`, `rules_answer` | compute or override the verdict; leak the provider key |
 | `classifier.py` | fusion + explanation | `classify_reading` | let ML override the index band |
 | `evaluate.py` | reproducible report | `run_evaluation`, `refresh_ceiling` | hand-type a number |
 | `main.py` | HTTP surface + state | endpoints, `lifespan` | duplicate decision logic |

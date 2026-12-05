@@ -21,6 +21,9 @@ instead of a public issue. There is no bug bounty and no formal SLA.
 | CORS | Allow-list, default `http://localhost:3000` and `http://127.0.0.1:3000`, overridable with `AQUASENTINEL_CORS_ORIGINS`. |
 | Response headers | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. |
 | Error leakage | Unhandled exceptions return a generic `500` body; tracebacks stay in the server log. |
+| Assistant provider key | Read from `AQUASENTINEL_LLM_API_KEY` or a git-ignored `.env.local`. It is sent only in the provider request header and never returned by an endpoint, written to a log line or committed. Provider failures log the HTTP status or exception type only. |
+| Assistant throttling | 20 messages per 60 s per signed-in user, then `429`. In-memory, resets on restart. |
+| Assistant input | `message` 1–1200 characters after trimming, `history` at most 6 turns with roles restricted to `user` \| `assistant`. Replies are rendered with `textContent`, never as HTML. The prompt forbids medicine, antibiotic, pesticide and dosage advice. |
 | Frontend token handling | JWT lives in a JavaScript variable, never `localStorage`. A reload signs you out by design. |
 
 ## What is deliberately missing
@@ -34,7 +37,9 @@ instead of a public issue. There is no bug bounty and no formal SLA.
 4. **No refresh tokens or revocation.** A stolen token is valid until it expires.
 5. **The demo credentials are public** (`admin@aquasentinel.demo` / `demo1234`) because judges need
    them. They must never protect anything real.
-6. **No rate limiting outside login.** Predictions and exports are not throttled.
+6. **No rate limiting outside login and the assistant.** Predictions and CSV exports are not
+   throttled; the assistant is limited to 20 messages per minute per user. All counters are
+   in-memory and reset on restart.
 7. **Synthetic data only.** No personal or pond-identifying data is processed, so there is no PII
    handling to describe yet.
 
@@ -46,3 +51,5 @@ instead of a public issue. There is no bug bounty and no formal SLA.
 - [ ] Terminate TLS in front of uvicorn.
 - [ ] Move state to a database and add authentication logs.
 - [ ] Add request rate limiting and structured logging.
+- [ ] Set `AQUASENTINEL_LLM_API_KEY` in the environment (never in git), or leave it unset to serve
+      the rule-based assistant only.
