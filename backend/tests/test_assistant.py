@@ -231,6 +231,57 @@ def test_configured_answer_uses_the_provider_and_sends_grounded_context(monkeypa
     ]
 
 
+def test_mode_reaches_the_provider_prompt(monkeypatch):
+    """The dashboard's mode selector used to be ignored on the LLM path."""
+    configure(monkeypatch)
+    seen: list[str] = []
+
+    def fake_post(url, payload, headers, timeout):
+        seen.append(payload["messages"][0]["content"])
+        return {"choices": [{"message": {"content": "ok"}}]}
+
+    monkeypatch.setattr(assistant, "_post_json", fake_post)
+    result = make_result()
+
+    for mode in ("farmer", "technical"):
+        assistant.answer(
+            pond=POND,
+            reading=READING,
+            result=result,
+            recommendations=recommendations_for(result, mode),
+            question="What should I do first?",
+            mode=mode,
+        )
+
+    assert "Wording: plain language" in seen[0]
+    assert "Wording: technical" in seen[1]
+    assert "Wording: plain language" not in seen[1]
+
+
+def test_rules_answer_closing_line_follows_the_mode(_no_local_env):
+    result = make_result()
+    farmer = assistant.answer(
+        pond=POND,
+        reading=READING,
+        result=result,
+        recommendations=recommendations_for(result, "farmer"),
+        question="What can I do to solve this problem?",
+        mode="farmer",
+    )["reply"]
+    technical = assistant.answer(
+        pond=POND,
+        reading=READING,
+        result=result,
+        recommendations=recommendations_for(result, "technical"),
+        question="What can I do to solve this problem?",
+        mode="technical",
+    )["reply"]
+
+    assert "Take a fresh reading" in farmer
+    assert "compare the Pollution Index with the previous reading" in technical
+    assert farmer != technical
+
+
 def test_provider_failure_falls_back_to_rules(monkeypatch):
     configure(monkeypatch)
 

@@ -189,6 +189,8 @@ async def security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
+    # Verdicts and tokens must not sit in a shared cache.
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -376,6 +378,7 @@ def _check_login_rate(ip: str) -> None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many login attempts. Try again in a minute.",
+            headers={"Retry-After": str(LOGIN_WINDOW_SECONDS)},
         )
     attempts.append(now)
     _login_attempts[ip] = attempts
@@ -389,6 +392,7 @@ def _check_assistant_rate(who: str) -> None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many assistant messages. Wait a minute and try again.",
+            headers={"Retry-After": str(ASSISTANT_WINDOW_SECONDS)},
         )
     attempts.append(now)
     _assistant_attempts[who] = attempts

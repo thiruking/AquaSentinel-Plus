@@ -98,6 +98,8 @@ def test_sixth_login_attempt_is_rate_limited(client):
         client.post("/api/auth/login", json={"email": DEMO_EMAIL, "password": "wrong"})
     response = client.post("/api/auth/login", json={"email": DEMO_EMAIL, "password": DEMO_PASSWORD})
     assert response.status_code == 429
+    # A throttled client needs to know when to come back.
+    assert response.headers["Retry-After"] == "60"
 
 
 def test_me_requires_a_token(client):
@@ -170,6 +172,8 @@ def test_security_headers_present(client):
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert response.headers["X-Frame-Options"] == "DENY"
     assert response.headers["Referrer-Policy"] == "no-referrer"
+    # Verdicts and tokens must not be stored by a shared cache.
+    assert response.headers["Cache-Control"] == "no-store"
 
 
 # ------------------------------------------------------------------ predict
@@ -523,6 +527,7 @@ def test_assistant_chat_is_rate_limited(client, auth, rules_only):
         "/api/assistant/chat", json={"pond_id": "pond_a", "message": "status"}, headers=auth
     )
     assert blocked.status_code == 429
+    assert blocked.headers["Retry-After"] == str(main.ASSISTANT_WINDOW_SECONDS)
 
 
 def test_assistant_chat_does_not_echo_the_provider_key(client, auth, stubbed_provider):

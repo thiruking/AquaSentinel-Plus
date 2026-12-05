@@ -353,6 +353,17 @@ const PARAMS = [
 
 const $ = (id) => document.getElementById(id);
 
+// Server text is inserted into a few templates, so escape it rather than trust it.
+// Numbers and static labels are unaffected; anything that could carry markup is neutralised.
+function esc(value) {
+  return String(value === null || value === undefined ? "" : value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 async function api(path, options = {}) {
   const headers = Object.assign({}, options.headers);
   if (token) headers["Authorization"] = "Bearer " + token;
@@ -468,12 +479,12 @@ async function loadPonds() {
     const card = document.createElement("article");
     card.className = "card";
     card.innerHTML =
-      '<p class="meta">' + pond.id + " · " + pond.species + "</p>" +
-      "<h3>" + pond.name + "</h3>" +
-      '<p class="note">' + pond.location + "</p>" +
+      '<p class="meta">' + esc(pond.id) + " · " + esc(pond.species) + "</p>" +
+      "<h3>" + esc(pond.name) + "</h3>" +
+      '<p class="note">' + esc(pond.location) + "</p>" +
       (result
         ? '<p class="fig">' + result.pollution_index.toFixed(1) + '</p><p class="note">Pollution Index</p>' +
-          '<span class="status ' + statusClass(band) + '">' + band + "</span>"
+          '<span class="status ' + statusClass(band) + '">' + esc(band) + "</span>"
         : '<p class="note">No readings yet.</p>');
     grid.appendChild(card);
     pondSpecies[pond.id] = pond.species;
@@ -614,16 +625,16 @@ $("predictBtn").addEventListener("click", async () => {
     const cls = body.final_classification;
     const tone = cls === "Critical" ? "crit" : cls === "Moderate" ? "mod" : "";
     const recommendations = (body.recommendations || [])
-      .map((item) => "<li>" + item.message + "</li>").join("");
+      .map((item) => "<li>" + esc(item.message) + "</li>").join("");
     resultBox.innerHTML =
       '<div class="result ' + tone + '">' +
-        "<h3>" + cls + ' · Pollution Index ' + body.pollution_index.toFixed(1) + "</h3>" +
-        "<p>" + body.explanation + "</p>" +
-        '<p><span class="badge">ML ' + body.ml_prediction +
+        "<h3>" + esc(cls) + ' · Pollution Index ' + body.pollution_index.toFixed(1) + "</h3>" +
+        "<p>" + esc(body.explanation) + "</p>" +
+        '<p><span class="badge">ML ' + esc(body.ml_prediction) +
         (body.ml_confidence !== null ? " · " + body.ml_confidence.toFixed(1) + "%" : "") + "</span>" +
         '<span class="badge">Anomaly ' + (body.anomaly.is_anomaly ? "flagged" : "normal") + "</span>" +
         '<span class="badge">Trend ' + (body.trend_warnings.length || 0) + "</span></p>" +
-        (body.consistency_note ? '<p class="note">' + body.consistency_note + "</p>" : "") +
+        (body.consistency_note ? '<p class="note">' + esc(body.consistency_note) + "</p>" : "") +
         (recommendations ? "<ul>" + recommendations + "</ul>" : "") +
       "</div>";
     // The verdict sits under seven sliders, so on a laptop it can land below
@@ -728,7 +739,7 @@ async function loadLeaderboard() {
     const data = await (await api("/api/model/metrics")).json();
     const rows = data.leaderboard.map((row) =>
       "<tr class=\"" + (row.model === data.best_model ? "best" : "") + "\">" +
-        "<td>" + row.model + "</td>" +
+        "<td>" + esc(row.model) + "</td>" +
         '<td class="n">' + row.accuracy.toFixed(2) + "</td>" +
         '<td class="n">' + row.precision.toFixed(2) + "</td>" +
         '<td class="n">' + row.recall.toFixed(2) + "</td>" +
@@ -742,16 +753,16 @@ async function loadLeaderboard() {
       "<tbody>" + rows + "</tbody>";
 
     const perClass = Object.entries(data.per_class_metrics).map(([label, metrics]) =>
-      "<tr><td>" + label + '</td><td class="n">' + metrics.precision.toFixed(2) +
+      "<tr><td>" + esc(label) + '</td><td class="n">' + metrics.precision.toFixed(2) +
       '</td><td class="n">' + metrics.recall.toFixed(2) +
       '</td><td class="n">' + metrics.f1.toFixed(2) +
       '</td><td class="n">' + metrics.support + "</td></tr>").join("");
     $("perClass").innerHTML =
-      '<table><caption>Per-class metrics for ' + data.best_model + "</caption>" +
+      '<table><caption>Per-class metrics for ' + esc(data.best_model) + "</caption>" +
       "<thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr></thead>" +
       "<tbody>" + perClass + "</tbody></table>";
   } catch (error) {
-    $("modelTable").innerHTML = "<caption>" + error.message + "</caption>";
+    $("modelTable").innerHTML = "<caption>" + esc(error.message) + "</caption>";
   }
 }
 
@@ -769,8 +780,8 @@ async function loadAlerts() {
       const item = document.createElement("li");
       item.dataset.read = String(alert.read);
       item.innerHTML =
-        "<span class='status " + statusClass(alert.classification) + "'>" + alert.classification + "</span>" +
-        "<div><strong>" + alert.pond_name + "</strong> · " + alert.message + "</div>" +
+        "<span class='status " + statusClass(alert.classification) + "'>" + esc(alert.classification) + "</span>" +
+        "<div><strong>" + esc(alert.pond_name) + "</strong> · " + esc(alert.message) + "</div>" +
         "<div><span class='when'>" + new Date(alert.timestamp).toLocaleString() + "</span> " +
         (alert.read ? "" : "<button type='button' class='ghost' style='padding:6px 9px' data-id='" + alert.id + "'>Mark read</button>") +
         "</div>";
@@ -784,7 +795,7 @@ async function loadAlerts() {
       });
     });
   } catch (error) {
-    $("alertList").innerHTML = "<li>" + error.message + "</li>";
+    $("alertList").innerHTML = "<li>" + esc(error.message) + "</li>";
   }
 }
 

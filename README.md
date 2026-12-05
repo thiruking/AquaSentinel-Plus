@@ -162,9 +162,10 @@ python -m pytest --cov=. --cov-report=term-missing
 Frontend checks (from the repository root; `--render` needs the API and static server running):
 
 ```bash
-python scripts/check_frontend.py            # 21 static checks: node --check + structural invariants
-python scripts/check_frontend.py --render   # 31 checks, also inspects the DOM in headless Edge/Chrome
+python scripts/check_frontend.py            # 22 static checks: node --check + structural invariants
+python scripts/check_frontend.py --render   # 32 checks, also inspects the DOM in headless Edge/Chrome
 python scripts/smoke_api.py                 # 36 live endpoint checks against :8000
+python scripts/security_check.py            # 27 live security checks: auth, CORS, headers, bounds, limits
 ```
 
 `scripts/check_frontend.py` and `scripts/smoke_api.py` are what CI runs without a browser driver;
@@ -229,8 +230,9 @@ check each licence before adding one.
 7. No SHAP, no PDF export, no IoT ingest endpoint. Do not claim them.
 8. The assistant is a convenience layer over the stored result, not part of the classifier. Its
    answer quality is **not** evaluated: there is no user study and no ground-truth answer set. With a
-   provider key the wording comes from an external model and can be wrong; the grounded context and
-   the safety prompt reduce that risk but do not remove it. The rule-based fallback is deterministic.
+   provider key the wording comes from an external model, the reading and question are sent to that
+   provider, and the answer can be wrong; the grounded context and the safety prompt reduce that risk
+   but do not remove it. The rule-based fallback is deterministic and makes no network call.
 
 ## Project and paper
 

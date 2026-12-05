@@ -94,6 +94,19 @@ Rules you must follow:
 - Write for a pond owner: short sentences, no tables, no markdown headings. Keep it under 180 words.
 - End with one short safety line asking the owner to re-measure before a major change."""
 
+# The dashboard's mode selector has to reach the model, otherwise switching it
+# looks broken: the same paragraph came back in both wordings.
+_STYLE_HINTS = {
+    "technical": (
+        "Wording: technical. The reader is farm staff. Use the parameter names and units, "
+        "and you may mention the Pollution Index and safe ranges."
+    ),
+    "farmer": (
+        "Wording: plain language for a pond owner. Avoid jargon and abbreviations, and say "
+        "what to do in everyday words."
+    ),
+}
+
 
 @dataclass(frozen=True)
 class AssistantConfig:
@@ -293,6 +306,19 @@ def _numbered(messages: list[str]) -> str:
     return "\n".join(f"{index}. {message}" for index, message in enumerate(messages, start=1))
 
 
+def _closing_line(mode: str) -> str:
+    """The last instruction before the disclaimer; the mode selector picks the wording."""
+    if mode == "technical":
+        return (
+            "Re-measure after the change and compare the Pollution Index with the previous "
+            "reading; if it keeps rising, escalate to your local extension officer."
+        )
+    return (
+        "Take a fresh reading after the change and watch the same parameters; "
+        "if the index keeps rising, escalate to your local extension officer."
+    )
+
+
 def rules_answer(
     question: str,
     pond: dict,
@@ -360,7 +386,7 @@ def rules_answer(
             answer += " The drift check also flagged: " + " ".join(result["trend_warnings"])
         if verdict != "Safe" and actions:
             answer += "\n\n" + _numbered(actions)
-        return answer + f"\n\n{DISCLAIMER}"
+        return answer + "\n\n" + _closing_line(mode) + f"\n\n{DISCLAIMER}"
 
     # Default: what can I do?
     heading = (
@@ -380,10 +406,7 @@ def rules_answer(
         answer = heading + "\n\nDo these first:\n" + _numbered(actions)
     else:
         answer = heading + " No parameter is outside its safe range, so keep routine monitoring."
-    answer += (
-        "\n\nTake a fresh reading after the change and watch the same parameters; "
-        "if the index keeps rising, escalate to your local extension officer."
-    )
+    answer += "\n\n" + _closing_line(mode)
     return answer + f"\n\n{DISCLAIMER}"
 
 
@@ -413,13 +436,16 @@ def _ask_llm(
     context: str,
     question: str,
     history: list[dict] | None = None,
+    mode: str = "farmer",
 ) -> str | None:
     """Call the provider and return the reply, or ``None`` on any failure.
 
     Failures are logged by status code only. The API key lives in a request
     header, so it must never reach a log line, an exception message or a reply.
     """
-    messages = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nPOND CONTEXT\n" + context}]
+    style = _STYLE_HINTS.get(mode, _STYLE_HINTS["farmer"])
+    system = SYSTEM_PROMPT + "\n\n" + style + "\n\nPOND CONTEXT\n" + context
+    messages = [{"role": "system", "content": system}]
     messages.extend(_clean_history(history))
     messages.append({"role": "user", "content": question})
 
@@ -497,7 +523,7 @@ def answer(
 
     if config.configured:
         context = build_context(pond, reading, result, recommendations, recent_indices)
-        reply = _ask_llm(config, context, question, history)
+        reply = _ask_llm(config, context, question, history, mode)
         if reply:
             source = "llm"
         else:

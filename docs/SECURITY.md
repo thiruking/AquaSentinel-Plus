@@ -19,7 +19,7 @@ instead of a public issue. There is no bug bounty and no formal SLA.
 | Authorisation | Every pond, history, alert, CSV and (planned) guide endpoint requires `Authorization: Bearer <JWT>`. Health, species, species ranges and model metrics are intentionally public. |
 | Input validation | Pydantic bounds on all seven parameters (`ge`/`le`), non-finite values rejected with `422`, `mode` restricted to `technical` \| `farmer`, unknown pond or alert `404`. |
 | CORS | Allow-list, default `http://localhost:3000` and `http://127.0.0.1:3000`, overridable with `AQUASENTINEL_CORS_ORIGINS`. |
-| Response headers | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. |
+| Response headers | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (verdicts and tokens must not sit in a shared cache). |
 | Error leakage | Unhandled exceptions return a generic `500` body; tracebacks stay in the server log. |
 | Assistant provider key | Read from `AQUASENTINEL_LLM_API_KEY` or a git-ignored `.env.local`. It is sent only in the provider request header and never returned by an endpoint, written to a log line or committed. Provider failures log the HTTP status or exception type only. |
 | Assistant throttling | 20 messages per 60 s per signed-in user, then `429`. In-memory, resets on restart. |
@@ -42,6 +42,23 @@ instead of a public issue. There is no bug bounty and no formal SLA.
    in-memory and reset on restart.
 7. **Synthetic data only.** No personal or pond-identifying data is processed, so there is no PII
    handling to describe yet.
+8. **The assistant is an outbound call.** When a provider key is configured, the latest reading, the
+   verdict, the contributions and the question are sent to that third-party endpoint over HTTPS. Do
+   not point it at a real farm's data without an agreement that allows it. With no key configured
+   nothing leaves the machine.
+9. **Prompt injection is not fully preventable.** A crafted question can try to talk the model out of
+   its rules. The verdict is never model-generated, the rule-based path takes every number from the
+   stored result, and the panel is labelled advisory — but a determined prompt can still produce a
+   poor or unsafe sentence. Treat assistant text as advice, not as a control input.
+
+## How this is checked
+
+`scripts/security_check.py` runs 27 live checks against a running server: unauthenticated access,
+malformed and `alg=none` tokens, CORS grants and refusals, the security headers, input bounds,
+assistant payload validation, the OpenAPI schema not leaking the provider key variable, and the rate
+limits returning `Retry-After`. `scripts/smoke_api.py` covers the dashboard's functional path. Both
+are manual because they need a live server; the in-process pytest suite covers the same endpoints for
+CI.
 
 ## Deployment checklist (if this ever leaves a laptop)
 

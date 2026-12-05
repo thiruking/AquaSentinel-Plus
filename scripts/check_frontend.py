@@ -84,6 +84,22 @@ def static_checks() -> tuple[list[tuple[str, bool, str]], bool]:
             "",
         ),
         (
+            "server text is escaped before innerHTML",
+            all(
+                marker in source
+                for marker in (
+                    "function esc(value)",
+                    "esc(body.explanation)",
+                    "esc(item.message)",
+                    "esc(alert.message)",
+                    "esc(pond.name)",
+                    "esc(data.best_model)",
+                    "esc(error.message)",
+                )
+            ),
+            "",
+        ),
+        (
             "file:// opening is explained instead of failing silently",
             'location.protocol === "file:"' in source and 'id="serveBanner"' in html,
             "",

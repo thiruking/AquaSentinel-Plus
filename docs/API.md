@@ -198,7 +198,7 @@ never returned.
 |---|---|
 | `pond_id` | must exist and have at least one stored reading (`409` otherwise) |
 | `message` | 1–1200 characters after trimming; blank is `422` |
-| `mode` | `technical` \| `farmer` (default `farmer`) |
+| `mode` | `technical` \| `farmer` (default `farmer`); changes the wording on both the provider and the rule-based path |
 | `history` | optional, at most 6 turns, roles restricted to `user` \| `assistant` |
 
 `200`:
