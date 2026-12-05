@@ -1,9 +1,12 @@
 # AquaSentinel+
 
 [![CI](https://github.com/thiruking/AquaSentinel-Plus/actions/workflows/ci.yml/badge.svg)](https://github.com/thiruking/AquaSentinel-Plus/actions/workflows/ci.yml)
+[![Pages](https://github.com/thiruking/AquaSentinel-Plus/actions/workflows/pages.yml/badge.svg)](https://thiruking.github.io/AquaSentinel-Plus/)
 ![Python](https://img.shields.io/badge/python-3.10-blue)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.5.2-orange)
 ![License](https://img.shields.io/badge/license-MIT-green)
+
+**Live 3D Demo:** https://thiruking.github.io/AquaSentinel-Plus/ *(runs client-side in Demo mode on GitHub Pages, or connects to FastAPI locally)*
 
 Software-first water-quality decision support for coastal aquaculture (fish and shrimp ponds).
 No IoT hardware is assumed: the data layer takes seven manual or simulated readings and can be
@@ -36,6 +39,9 @@ Seven parameters — `ph`, `do` (mg/L), `ammonia` (mg/L), `nitrate` (mg/L), `tur
 - **Grounded assistant.** A chat panel answers "what can I do about this?" from the current verdict,
   its contributions and the rule engine's actions. With a provider key it uses an OpenAI-compatible
   model; without one it answers deterministically from the same data, so the demo never dead-ends.
+- **3D Glass Aquarium & Ocean UI/UX.** Interactive Three.js 3D glass tank (`FishTank.glb`, CC-BY 3.0)
+  with bounded 3D `BarramundiFish.glb` (CC0) swimmers that react live to **Safe**, **Moderate**, and
+  **Critical** water states, paired with a responsive deep-ocean glassmorphism dashboard.
 
 ## Results at a glance
 
