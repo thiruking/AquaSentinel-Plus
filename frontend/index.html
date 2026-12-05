@@ -3,141 +3,392 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AquaSentinel+ — pond water-quality decision support</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230a1f24'/%3E%3Cpath d='M6 20c4-6 8-6 12 0s8 6 8 0' stroke='%237fd9c9' stroke-width='2.5' fill='none'/%3E%3Ccircle cx='16' cy='10' r='3' fill='%237fd9c9'/%3E%3C/svg%3E">
+<title>AquaSentinel+ — 3D Coastal Aquaculture Decision Support</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23061318'/%3E%3Cpath d='M5 19c4-5 7-5 11 0s7 5 11 0' stroke='%232ee6c5' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='10' r='3' fill='%232ee6c5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"
         integrity="sha384-DhxhYObIMeMNGyAG7iK11OHzBIKyEIeRL0ad1iFPAOwZB8iirUlTT0O/WJJUk8+o"
         crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="assets/three.min.js"></script>
+<script src="assets/GLTFLoader.js"></script>
 <style>
   :root{
-    --ink:#0a1f24; --ink-2:#123137; --sea:#0f6b63; --sea-2:#0b8578;
-    --sand:#f4f0e6; --paper:#fbf9f4; --line:#d8d2c4;
-    --amber:#c47a17; --coral:#b8402a; --safe:#1f7a4d; --muted:#5c6b6e;
-    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
-    --serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --abyss:#030812;
+    --pelagic:#071628;
+    --trench:#0b2239;
+    --surface:rgba(7,22,40,.68);
+    --surface-solid:#081a2e;
+    --surface-hover:rgba(11,34,57,.84);
+    --cyan:#00d4ff;
+    --seafoam:#2ee6c5;
+    --lagoon:#0284c7;
+    --pearl:#eef7fb;
+    --mist:#93b4c8;
+    --line:rgba(56,189,248,.18);
+    --line-strong:rgba(0,212,255,.38);
+    --safe:#10b981;
+    --amber:#f59e0b;
+    --coral:#ff5e7e;
+    --mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+    --serif:"Fraunces","Iowan Old Style","Palatino Linotype",Georgia,serif;
+    --sans:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --ease:cubic-bezier(.22,1,.36,1);
   }
   *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{margin:0;background:var(--sand);color:var(--ink);font:16px/1.6 var(--sans)}
-  h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.15;margin:0 0 .4em}
-  h1{font-size:clamp(2.1rem,5vw,3.6rem);letter-spacing:-.02em}
-  h2{font-size:clamp(1.5rem,2.6vw,2.1rem)}
-  h3{font-size:1.1rem}
+  html{scroll-behavior:smooth;background:var(--abyss)}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 720px at 78% -8%, rgba(0,212,255,.18), transparent 62%),
+      radial-gradient(960px 600px at 12% 32%, rgba(46,230,197,.09), transparent 58%),
+      linear-gradient(180deg, var(--pelagic) 0%, var(--abyss) 42%, #02060e 100%);
+    color:var(--pearl);
+    font:16px/1.65 var(--sans);
+    overflow-x:hidden;
+  }
+  h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.12;margin:0 0 .45em;color:#f3fbf9}
+  h1{font-size:clamp(2.35rem,5.4vw,4.1rem);letter-spacing:-.025em}
+  h2{font-size:clamp(1.6rem,2.8vw,2.25rem);letter-spacing:-.015em}
+  h3{font-size:1.15rem}
   p{margin:0 0 1em;max-width:66ch}
-  a{color:var(--sea)}
-  :focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+  a{color:var(--seafoam)}
+  :focus-visible{outline:3px solid var(--amber);outline-offset:3px;border-radius:4px}
   .skip{position:absolute;left:-999px}
-  .skip:focus{left:16px;top:8px;z-index:99;background:#fff;padding:8px 14px;border:2px solid var(--ink)}
-  .wrap{width:min(1180px,92vw);margin-inline:auto}
+  .skip:focus{left:16px;top:12px;z-index:99;background:var(--abyss);color:var(--seafoam);padding:10px 16px;border:2px solid var(--seafoam);border-radius:6px}
+  .wrap{width:min(1200px,92vw);margin-inline:auto}
 
-  header.top{position:sticky;top:0;z-index:20;background:var(--ink);color:#eef3f1;border-bottom:3px solid var(--sea-2)}
-  .top .wrap{display:flex;align-items:center;gap:24px;min-height:62px;flex-wrap:wrap}
-  .brand{font-family:var(--serif);font-size:1.25rem;letter-spacing:.01em;margin-right:auto}
-  .brand b{color:#7fd9c9}
+  /* ---------- Sticky Glass Header ---------- */
+  section[id]{scroll-margin-top:88px}
+  header.top{
+    position:sticky;top:0;z-index:40;
+    background:rgba(3,9,20,.82);
+    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    border-bottom:1px solid var(--line);
+  }
+  .top .wrap{display:flex;align-items:center;gap:14px;min-height:64px;flex-wrap:wrap;padding:8px 0}
+  .brand{display:flex;align-items:center;gap:10px;font-family:var(--serif);font-size:1.3rem;letter-spacing:.01em;margin-right:auto;color:#fff}
+  .brand b{color:var(--seafoam)}
+  .brand svg{width:24px;height:24px;flex:none}
   nav.tabs{display:flex;gap:4px;flex-wrap:wrap}
-  nav.tabs a{color:#cfe0dd;text-decoration:none;font-size:.82rem;letter-spacing:.06em;text-transform:uppercase;padding:8px 10px;border-radius:3px}
-  nav.tabs a:hover,nav.tabs a:focus-visible{background:var(--ink-2);color:#fff}
-  .health{font:600 .75rem/1 var(--mono);color:#7fd9c9;border:1px solid #2b4d50;padding:6px 8px;border-radius:3px}
+  @media (max-width:768px){
+    header.top{position:relative}
+    nav.tabs{flex-wrap:nowrap;overflow-x:auto;width:100%;order:3;padding-bottom:4px;scrollbar-width:none}
+    nav.tabs::-webkit-scrollbar{display:none}
+    nav.tabs a{white-space:nowrap;flex:none}
+  }
+  nav.tabs a{
+    color:var(--mist);text-decoration:none;font-size:.78rem;font-weight:600;
+    letter-spacing:.05em;padding:8px 11px;border-radius:6px;
+    transition:color .22s var(--ease),background .22s var(--ease);
+  }
+  nav.tabs a:hover,nav.tabs a:focus-visible,nav.tabs a.active{
+    background:rgba(46,230,197,.12);color:var(--seafoam);
+  }
+  .health{
+    font:600 .74rem/1 var(--mono);color:var(--seafoam);
+    background:rgba(46,230,197,.08);
+    border:1px solid var(--line-strong);
+    padding:7px 11px;border-radius:999px;
+    display:inline-flex;align-items:center;gap:7px;
+  }
+  .health::before{
+    content:"";width:7px;height:7px;border-radius:50%;
+    background:var(--seafoam);box-shadow:0 0 10px var(--seafoam);
+    animation:pulseDot 2.2s ease-in-out infinite;
+  }
+  @keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}
 
-  .hero{background:linear-gradient(160deg,var(--ink) 0%,#0d2e33 55%,#0f4a47 100%);color:#eaf2ef;padding:clamp(48px,9vw,96px) 0 64px;position:relative;overflow:hidden}
-  .hero::after{content:"";position:absolute;right:-80px;bottom:-120px;width:420px;height:420px;border:1px solid rgba(127,217,201,.25);border-radius:50%}
-  .hero::before{content:"";position:absolute;right:40px;bottom:-40px;width:260px;height:260px;border:1px solid rgba(127,217,201,.18);border-radius:50%}
-  .hero p{color:#bcd3cf;font-size:1.05rem}
-  .kicker{font:600 .74rem/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#7fd9c9;margin-bottom:18px}
-  .hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+  /* ---------- Buttons ---------- */
+  button,.btn{
+    font:600 .9rem/1 var(--sans);
+    border:1px solid var(--seafoam);
+    background:var(--seafoam);color:var(--abyss);
+    padding:12px 20px;border-radius:8px;cursor:pointer;
+    transition:transform .2s var(--ease),box-shadow .2s var(--ease),background .2s var(--ease),color .2s var(--ease);
+  }
+  button:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 10px 26px rgba(46,230,197,.26);background:#52f0d4}
+  button:active:not(:disabled){transform:translateY(0)}
+  button.ghost,.btn.ghost{
+    background:rgba(12,35,43,.55);color:var(--pearl);border-color:var(--line-strong);
+  }
+  button.ghost:hover:not(:disabled){
+    background:rgba(46,230,197,.14);border-color:var(--seafoam);color:#fff;box-shadow:none;
+  }
+  button:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+  input:disabled,select:disabled,textarea:disabled{
+    opacity:.55;cursor:not-allowed;background:rgba(6,19,24,.7);color:var(--mist);
+  }
 
-  button,.btn{font:600 .9rem/1 var(--sans);border:1px solid var(--ink);background:var(--ink);color:#fff;padding:12px 18px;border-radius:3px;cursor:pointer}
-  button:hover{background:var(--sea)}
-  button.ghost,.btn.ghost{background:transparent;color:var(--ink);border-color:var(--ink)}
-  .hero button{border-color:#7fd9c9;background:#7fd9c9;color:var(--ink)}
-  .hero button.ghost{background:transparent;color:#dff2ee;border-color:#4d7a78}
-  button:disabled{opacity:.55;cursor:not-allowed}
-  /* A disabled field must look disabled. The chat input is disabled before
-     sign-in and used to look identical to an active one, so typing did nothing. */
-  input:disabled,select:disabled,textarea:disabled{opacity:.6;cursor:not-allowed;background:#efeadd}
+  /* ---------- 3D Hero ---------- */
+  .hero{
+    position:relative;overflow:hidden;
+    min-height:min(78vh,740px);
+    display:flex;align-items:center;
+    padding:clamp(54px,8vw,100px) 0;
+    border-bottom:1px solid var(--line);
+  }
+  #hero3d{
+    position:absolute;inset:0;width:100%;height:100%;
+    display:block;pointer-events:none;z-index:0;
+  }
+  .hero-scrim{
+    position:absolute;inset:0;z-index:1;pointer-events:none;
+    background:
+      linear-gradient(90deg, rgba(6,19,24,.92) 0%, rgba(6,19,24,.68) 52%, rgba(6,19,24,.25) 100%),
+      linear-gradient(180deg, transparent 65%, var(--abyss) 100%);
+  }
+  .hero .wrap{position:relative;z-index:2}
+  .hero-content{max-width:650px}
+  .kicker{
+    display:inline-flex;align-items:center;gap:8px;
+    font:600 .74rem/1 var(--mono);letter-spacing:.14em;
+    color:var(--seafoam);background:rgba(46,230,197,.09);
+    border:1px solid var(--line-strong);
+    padding:7px 12px;border-radius:999px;margin-bottom:20px;
+  }
+  .hero p.lead{color:var(--mist);font-size:1.08rem;line-height:1.7}
+  .hero-actions{display:flex;gap:14px;flex-wrap:wrap;margin-top:28px}
+  .hero-meta{
+    margin-top:26px;font:500 .82rem/1.4 var(--mono);color:var(--mist);
+    display:flex;gap:14px;flex-wrap:wrap;align-items:center;
+  }
+  .hero-meta span{
+    background:rgba(12,35,43,.7);border:1px solid var(--line);
+    padding:6px 10px;border-radius:6px;
+  }
 
-  section{padding:clamp(44px,6vw,72px) 0;border-bottom:1px solid var(--line)}
-  .section-head{display:flex;align-items:baseline;gap:16px;margin-bottom:28px}
-  .section-head .num{font:600 .8rem/1 var(--mono);color:var(--sea);border:1px solid var(--line);padding:6px 8px;border-radius:3px}
+  /* Hero entrance choreography */
+  .hero-stagger{opacity:0;transform:translateY(18px);animation:heroIn .8s var(--ease) forwards}
+  .hero-stagger.d1{animation-delay:.06s}
+  .hero-stagger.d2{animation-delay:.16s}
+  .hero-stagger.d3{animation-delay:.26s}
+  .hero-stagger.d4{animation-delay:.36s}
+  @keyframes heroIn{to{opacity:1;transform:translateY(0)}}
+
+  /* ---------- Sections & Scroll Reveals ---------- */
+  section{padding:clamp(48px,6vw,84px) 0;border-bottom:1px solid var(--line);position:relative}
+  .section-head{display:flex;align-items:center;gap:14px;margin-bottom:30px}
+  .section-head .num{
+    font:700 .78rem/1 var(--mono);color:var(--seafoam);
+    background:rgba(46,230,197,.08);border:1px solid var(--line-strong);
+    padding:7px 10px;border-radius:6px;
+  }
+  [data-reveal]{opacity:0;transform:translateY(22px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+  [data-reveal="in"]{opacity:1;transform:translateY(0)}
 
   .grid{display:grid;gap:22px}
-  .g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
-  .g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
 
-  .card{background:var(--paper);border:1px solid var(--line);border-top:3px solid var(--ink);padding:22px}
-  .card h3{margin-bottom:6px}
-  .card .meta{font:600 .72rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-  .status{display:inline-block;font:700 .72rem/1 var(--mono);letter-spacing:.1em;padding:6px 9px;border-radius:2px;color:#fff;margin-top:10px}
-  .Safe{background:var(--safe)} .Moderate{background:var(--amber)} .Critical{background:var(--coral)} .Unknown{background:#6b7678}
-  .fig{font:700 2.2rem/1 var(--mono);letter-spacing:-.03em;margin:8px 0 2px}
+  /* ---------- 3D Perspective Glass Cards ---------- */
+  .card{
+    background:var(--surface);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid var(--line);border-top:2px solid var(--seafoam);
+    border-radius:14px;padding:24px;position:relative;overflow:hidden;
+    transform-style:preserve-3d;
+    transition:transform .35s var(--ease),border-color .3s var(--ease),box-shadow .35s var(--ease);
+  }
+  .card::after{
+    content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
+    background:radial-gradient(360px circle at var(--mx,50%) var(--my,50%), rgba(46,230,197,.14), transparent 55%);
+    transition:opacity .3s var(--ease);
+  }
+  .card:hover{border-color:var(--line-strong);box-shadow:0 20px 44px rgba(0,0,0,.42)}
+  .card:hover::after{opacity:1}
+  .card h3{margin-bottom:6px;transform:translateZ(12px)}
+  .card .meta{font:600 .74rem/1 var(--mono);letter-spacing:.06em;color:var(--seafoam);margin-bottom:8px}
+  .status{
+    display:inline-flex;align-items:center;gap:6px;
+    font:700 .72rem/1 var(--mono);letter-spacing:.08em;
+    padding:6px 10px;border-radius:999px;color:#fff;margin-top:12px;
+  }
+  .Safe{background:rgba(16,185,129,.22);border:1px solid var(--safe);color:#6ee7b7}
+  .Moderate{background:rgba(245,158,11,.22);border:1px solid var(--amber);color:#fcd34d}
+  .Critical{background:rgba(239,68,68,.24);border:1px solid var(--coral);color:#fca5a5}
+  .Unknown{background:rgba(148,163,184,.18);border:1px solid #64748b;color:#cbd5e1}
 
-  .panel{background:var(--paper);border:1px solid var(--line);padding:clamp(18px,3vw,30px)}
-  .slider-row{display:grid;grid-template-columns:120px 1fr 92px;align-items:center;gap:14px;padding:8px 0;border-bottom:1px dotted var(--line)}
+  .pond-metrics{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px}
+  .fig{font:700 2.35rem/1 var(--mono);letter-spacing:-.03em;margin:6px 0 2px;color:#fff}
+  .gauge-ring{width:68px;height:68px;transform:rotate(-90deg);flex:none}
+  .gauge-ring circle{fill:none;stroke-width:6;stroke-linecap:round}
+  .gauge-track{stroke:rgba(255,255,255,.09)}
+  .gauge-fill{transition:stroke-dashoffset .9s var(--ease),stroke .4s var(--ease)}
+
+  /* ---------- What-if 3D Simulator + Sliders ---------- */
+  .panel{
+    background:var(--surface);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid var(--line);border-radius:16px;
+    padding:clamp(20px,3vw,32px);
+  }
+  .whatif-layout{
+    display:grid;grid-template-columns:1fr 1.05fr;gap:30px;align-items:start;
+  }
+  @media (max-width:940px){.whatif-layout{grid-template-columns:1fr}}
+  .tank-card{
+    background:rgba(3,12,24,.78);border:1px solid var(--line-strong);border-radius:18px;
+    padding:18px;position:sticky;top:86px;
+    box-shadow:0 24px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  .tank-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap}
+  .tank-head span{font:600 .74rem/1 var(--mono);color:var(--cyan)}
+  .tank-stage{position:relative;border-radius:12px;overflow:hidden;cursor:grab}
+  .tank-stage:active{cursor:grabbing}
+  #whatif3d{
+    width:100%;height:360px;display:block;border-radius:12px;
+    background:radial-gradient(circle at 50% 22%, rgba(0,212,255,.2), rgba(3,8,18,.96) 76%);
+  }
+  .tank-caption{margin:12px 0 0;font-size:.82rem;color:var(--mist)}
+  .hero-strip{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;
+    margin-top:34px;max-width:760px;
+  }
+  .hero-stat{
+    background:rgba(7,22,40,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid var(--line);border-radius:12px;padding:12px 14px;
+  }
+  .hero-stat b{display:block;font:700 1.05rem/1.2 var(--mono);color:var(--cyan)}
+  .hero-stat span{font-size:.78rem;color:var(--mist)}
+
+  .control-select{
+    padding:9px 12px;border:1px solid var(--line-strong);border-radius:8px;
+    background:var(--trench);color:var(--pearl);font:500 .9rem/1.2 var(--sans);
+  }
+  .slider-row{
+    display:grid;grid-template-columns:145px 1fr 86px;
+    align-items:center;gap:14px;padding:10px 0;
+    border-bottom:1px dashed rgba(46,230,197,.14);
+  }
   .slider-row:last-of-type{border-bottom:0}
-  .slider-row label{font-weight:600;font-size:.9rem}
-  .slider-row output{font:600 .9rem/1 var(--mono);text-align:right}
-  input[type=range]{width:100%;accent-color:var(--sea)}
-  .result{margin-top:22px;border-left:4px solid var(--sea);padding:14px 18px;background:#f0f6f3}
-  .result.crit{border-color:var(--coral);background:#fbeeea}
-  .result.mod{border-color:var(--amber);background:#faf3e4}
-  .result p{margin:.4em 0}
-  .badge{display:inline-block;font:700 .72rem/1 var(--mono);padding:5px 8px;border:1px solid currentColor;border-radius:2px;margin-right:6px}
+  .slider-row label{font-weight:600;font-size:.9rem;color:var(--pearl)}
+  .slider-row output{font:600 .9rem/1 var(--mono);text-align:right;color:var(--seafoam)}
+  input[type=range]{width:100%;accent-color:var(--seafoam);cursor:pointer}
 
-  table{width:100%;border-collapse:collapse;font-size:.9rem;background:var(--paper)}
-  caption{text-align:left;font:600 .75rem/1.4 var(--mono);color:var(--muted);padding-bottom:8px;letter-spacing:.05em}
-  th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}
-  th{font:600 .72rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:#efeadd}
-  td.n{font-family:var(--mono);text-align:right}
-  tr.best td{background:#e9f4ef;font-weight:600}
+  .result{
+    margin-top:22px;border-left:4px solid var(--safe);
+    padding:16px 20px;border-radius:0 12px 12px 0;
+    background:rgba(16,185,129,.09);
+    animation:resultPop .4s var(--ease);
+  }
+  .result.crit{border-color:var(--coral);background:rgba(239,68,68,.1)}
+  .result.mod{border-color:var(--amber);background:rgba(245,158,11,.1)}
+  .result p{margin:.45em 0}
+  @keyframes resultPop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+  .badge{
+    display:inline-block;font:600 .73rem/1 var(--mono);
+    padding:5px 9px;border:1px solid var(--line-strong);
+    border-radius:6px;margin:4px 6px 4px 0;background:rgba(6,19,24,.55);color:var(--pearl);
+  }
 
-  .alerts{list-style:none;padding:0;margin:0;display:grid;gap:10px}
-  .alerts li{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;background:var(--paper);border:1px solid var(--line);padding:12px 14px}
-  .alerts li[data-read="true"]{opacity:.6}
-  .alerts .when{font:600 .72rem/1.4 var(--mono);color:var(--muted)}
+  /* ---------- Tables ---------- */
+  table{width:100%;border-collapse:collapse;font-size:.9rem;background:var(--surface);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+  caption{text-align:left;font:500 .78rem/1.4 var(--mono);color:var(--mist);padding-bottom:10px}
+  th,td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left}
+  th{font:600 .72rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--seafoam);background:rgba(6,19,24,.65)}
+  th.n,td.n{font-family:var(--mono);text-align:right}
+  tr.best td{background:rgba(46,230,197,.1);font-weight:600;color:#fff}
 
-  .pipeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;counter-reset:step}
-  .pipe-step{background:var(--paper);border:1px solid var(--line);padding:14px;position:relative}
-  .pipe-step::before{counter-increment:step;content:counter(step,decimal-leading-zero);font:700 .72rem/1 var(--mono);color:var(--sea);display:block;margin-bottom:8px}
-  .pipe-step b{display:block;font-family:var(--serif);font-size:1rem}
+  /* ---------- Alerts ---------- */
+  .alerts{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+  .alerts li{
+    display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;
+    background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;
+    transition:border-color .25s var(--ease),opacity .25s var(--ease);
+  }
+  .alerts li:hover{border-color:var(--line-strong)}
+  .alerts li[data-read="true"]{opacity:.55}
+  .alerts .when{font:500 .74rem/1.4 var(--mono);color:var(--mist)}
 
-  .chart-box{background:var(--paper);border:1px solid var(--line);padding:16px;height:340px;position:relative}
-.chart-box .chart-empty{position:absolute;inset:0;margin:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--muted);font-size:.95rem}
-.chart-box .chart-empty[hidden]{display:none}
-#whatifResult{scroll-margin-top:90px}
-#serveBanner{background:#8a3b1f;color:#fff;padding:14px 0;font-size:.92rem;line-height:1.5}
-#serveBanner code{background:rgba(0,0,0,.25);padding:1px 5px;border-radius:3px}
+  /* ---------- 3D Pipeline ---------- */
+  .pipeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:14px;counter-reset:step;position:relative}
+  .pipe-step{
+    background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;position:relative;
+    transition:transform .3s var(--ease),border-color .3s var(--ease),box-shadow .3s var(--ease);
+  }
+  .pipe-step:hover{transform:translateY(-4px);border-color:var(--seafoam);box-shadow:0 14px 30px rgba(0,0,0,.35)}
+  .pipe-step::before{
+    counter-increment:step;content:counter(step,decimal-leading-zero);
+    font:700 .75rem/1 var(--mono);color:var(--seafoam);display:block;margin-bottom:8px;
+  }
+  .pipe-step b{display:block;font-family:var(--serif);font-size:1.05rem;margin-bottom:4px;color:#fff}
 
-  .error{color:var(--coral);font-weight:600;min-height:1.4em}
-  .note{font-size:.86rem;color:var(--muted)}
+  /* ---------- Chart ---------- */
+  .chart-box{
+    background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    padding:18px;height:350px;position:relative;
+  }
+  .chart-box .chart-empty{
+    position:absolute;inset:0;margin:0;display:grid;place-items:center;
+    padding:24px;text-align:center;color:var(--mist);font-size:.95rem;
+  }
+  .chart-box .chart-empty[hidden]{display:none}
+  #whatifResult{scroll-margin-top:96px}
+  #serveBanner{background:#7c2d12;color:#fff;padding:14px 0;font-size:.92rem;line-height:1.5}
+  #serveBanner code{background:rgba(0,0,0,.35);padding:2px 6px;border-radius:4px}
+
+  .error{color:#fca5a5;font-weight:600;min-height:1.4em}
+  .note{font-size:.88rem;color:var(--mist)}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
-  .assistant-head{display:flex;gap:12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+  /* ---------- Assistant ---------- */
+  .assistant-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
   .assistant-head .note{margin:0}
-  .chat{display:grid;gap:12px;max-height:430px;overflow-y:auto;padding:16px;background:#fff;border:1px solid var(--line);margin-bottom:14px}
-  .chat-empty{margin:0;color:var(--muted);font-size:.95rem}
-  .bubble{max-width:82%;padding:11px 14px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem;line-height:1.55}
-  .bubble.user{justify-self:end;background:var(--ink);color:#fff;border-bottom-right-radius:2px}
-  .bubble.bot{justify-self:start;background:#eef4f1;border:1px solid var(--line);border-bottom-left-radius:2px}
-  .bubble.bot[data-pending="1"]{color:var(--muted);font-style:italic}
-  .bubble .src{display:block;margin-top:9px;font:600 .66rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .chat{
+    display:grid;gap:12px;max-height:430px;overflow-y:auto;padding:18px;
+    background:rgba(6,19,24,.75);border:1px solid var(--line);border-radius:12px;margin-bottom:14px;
+  }
+  .chat-empty{margin:0;color:var(--mist);font-size:.95rem}
+  .bubble{
+    max-width:82%;padding:12px 15px;border-radius:12px;
+    white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem;line-height:1.55;
+    animation:resultPop .28s var(--ease);
+  }
+  .bubble.user{justify-self:end;background:var(--lagoon);color:#fff;border-bottom-right-radius:3px}
+  .bubble.bot{justify-self:start;background:var(--trench);color:var(--pearl);border:1px solid var(--line);border-bottom-left-radius:3px}
+  .bubble.bot[data-pending="1"]{color:var(--mist);font-style:italic}
+  .bubble .src{display:block;margin-top:9px;font:600 .66rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--seafoam)}
   .bubble button.inline{margin-top:10px;padding:8px 14px;font-size:.82rem}
-  .chat-suggestions{margin-bottom:10px}
+  .chat-suggestions{margin-bottom:12px}
   .chat-form{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:stretch}
-  .chat-form input{font:1rem/1.4 var(--sans);padding:11px 12px;border:1px solid var(--line);background:#fff;color:var(--ink);width:100%}
-  .chat-form button{padding:11px 20px}
+  .chat-form input{
+    font:1rem/1.4 var(--sans);padding:12px 14px;
+    border:1px solid var(--line-strong);border-radius:8px;
+    background:var(--trench);color:var(--pearl);width:100%;
+  }
+  .chat-form button{padding:12px 22px}
   @media (max-width:640px){.chat-form{grid-template-columns:1fr}}
 
-  dialog{border:1px solid var(--ink);padding:0;width:min(420px,92vw);background:var(--paper)}
-  dialog::backdrop{background:rgba(6,20,24,.72)}
-  dialog form{padding:26px}
-  .field{display:grid;gap:6px;margin-bottom:14px}
-  .field label{font:600 .78rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-  .field input{font:1rem/1.4 var(--sans);padding:10px;border:1px solid var(--line);background:#fff;color:var(--ink)}
-  footer{padding:28px 0 48px;font-size:.85rem;color:var(--muted)}
+  /* ---------- Dialog ---------- */
+  dialog{
+    border:1px solid var(--line-strong);border-radius:16px;padding:0;
+    width:min(430px,92vw);background:var(--surface-solid);color:var(--pearl);
+    box-shadow:0 28px 64px rgba(0,0,0,.6);
+  }
+  dialog::backdrop{background:rgba(3,10,13,.78);backdrop-filter:blur(6px)}
+  dialog form{padding:28px}
+  .field{display:grid;gap:6px;margin-bottom:16px}
+  .field label{font:600 .75rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--seafoam)}
+  .field input{
+    font:1rem/1.4 var(--sans);padding:11px 12px;
+    border:1px solid var(--line-strong);border-radius:8px;
+    background:var(--abyss);color:var(--pearl);
+  }
+  footer{padding:32px 0 56px;font-size:.86rem;color:var(--mist)}
   .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-  @media (max-width:640px){.slider-row{grid-template-columns:1fr;gap:6px}.slider-row output{text-align:left}}
-  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+  @media (max-width:640px){
+    .slider-row{grid-template-columns:1fr;gap:6px}
+    .slider-row output{text-align:left}
+    .alerts li{grid-template-columns:1fr}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{transition:none!important;animation:none!important}
+    [data-reveal]{opacity:1!important;transform:none!important}
+    .hero-stagger{opacity:1!important;transform:none!important}
+  }
 </style>
 </head>
 <body>
@@ -145,7 +396,13 @@
 
 <header class="top">
   <div class="wrap">
-    <div class="brand"><b>Aqua</b>Sentinel+</div>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M4 20c4-6 8-6 12 0s8 6 12 0" stroke="#2ee6c5" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <circle cx="16" cy="9" r="3.5" fill="#2ee6c5"/>
+      </svg>
+      <span><b>Aqua</b>Sentinel+</span>
+    </div>
     <nav class="tabs" aria-label="Sections">
       <a href="#home">Home</a>
       <a href="#guide">Guide</a>
@@ -158,7 +415,7 @@
       <a href="#pipeline">Pipeline</a>
     </nav>
     <span class="health" id="health" aria-live="polite">checking API…</span>
-    <button class="ghost" id="loginBtn" type="button" style="padding:8px 12px">Sign in</button>
+    <button class="ghost" id="loginBtn" type="button" style="padding:9px 14px">Sign in</button>
   </div>
 </header>
 
@@ -171,22 +428,36 @@
       <code>http://127.0.0.1:3000</code>.
     </div>
   </div>
+
   <section class="hero" id="home">
+    <canvas id="hero3d" aria-hidden="true"></canvas>
+    <canvas id="heroFish3d" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1"></canvas>
+    <div class="hero-scrim" aria-hidden="true"></div>
     <div class="wrap">
-      <p class="kicker">Coastal aquaculture · decision support</p>
-      <h1>Seven numbers,<br>one honest verdict.</h1>
-      <p>AquaSentinel+ fuses a species-weighted Pollution Index, five classifiers, per-species anomaly
-         detection and drift analysis into Safe, Moderate or Critical — with the reasoning written out,
-         not hidden.</p>
-      <div class="hero-actions">
-        <button type="button" id="heroStart">Open the dashboard</button>
-        <button type="button" class="ghost" id="heroGuide">Read the pond guide</button>
+      <div class="hero-content">
+        <p class="kicker hero-stagger d1">Coastal aquaculture · 3D decision observatory</p>
+        <h1 class="hero-stagger d2">Seven numbers,<br>one honest verdict.</h1>
+        <p class="lead hero-stagger d3">AquaSentinel+ fuses a species-weighted Pollution Index, five classifiers, per-species anomaly
+           detection and drift analysis into Safe, Moderate or Critical — with the reasoning written out,
+           not hidden.</p>
+        <div class="hero-actions hero-stagger d4">
+          <button type="button" id="heroStart">Open the dashboard</button>
+          <button type="button" class="ghost" id="heroGuide">Read the pond guide</button>
+        </div>
+        <div class="hero-meta hero-stagger d4">
+          <span>Demo: admin@aquasentinel.demo</span>
+          <span>Pass: demo1234</span>
+        </div>
+        <div class="hero-strip hero-stagger d4" aria-label="System capabilities">
+          <div class="hero-stat"><b>7 Parameters</b><span>Species-weighted scoring</span></div>
+          <div class="hero-stat"><b>5 Classifiers</b><span>CV macro-F1 selection</span></div>
+          <div class="hero-stat"><b>3D Aquarium</b><span>Live fish reaction twin</span></div>
+        </div>
       </div>
-      <p class="note" style="margin-top:22px;color:#8fb3ae">Demo account: admin@aquasentinel.demo · demo1234</p>
     </div>
   </section>
 
-  <section id="guide">
+  <section id="guide" data-reveal>
     <div class="wrap">
       <div class="section-head"><span class="num">01</span><h2>Pond Health Guide</h2></div>
       <div class="grid g2">
@@ -198,54 +469,70 @@
              Critical. An anomaly or a drift warning moves the verdict up exactly one level, never down.</p>
         </div>
         <dl class="grid" style="margin:0">
-          <div class="card"><dt class="meta">pH</dt><dd style="margin:4px 0 0">Acidity. Shifts quickly after rain or heavy feeding; outside range it stresses gills.</dd></div>
-          <div class="card"><dt class="meta">Dissolved oxygen</dt><dd style="margin:4px 0 0">The first thing to fail at night or after an algal crash. Low DO is an emergency.</dd></div>
-          <div class="card"><dt class="meta">Ammonia</dt><dd style="margin:4px 0 0">Waste from feed and fish. Toxic even at small concentrations; dilution and less feed help.</dd></div>
-          <div class="card"><dt class="meta">Nitrate · turbidity · temperature · salinity</dt><dd style="margin:4px 0 0">Long-term water quality, light penetration, thermal stress and osmotic balance.</dd></div>
+          <div class="card" data-tilt><dt class="meta">pH</dt><dd style="margin:4px 0 0">Acidity. Shifts quickly after rain or heavy feeding; outside range it stresses gills.</dd></div>
+          <div class="card" data-tilt><dt class="meta">Dissolved oxygen</dt><dd style="margin:4px 0 0">The first thing to fail at night or after an algal crash. Low DO is an emergency.</dd></div>
+          <div class="card" data-tilt><dt class="meta">Ammonia</dt><dd style="margin:4px 0 0">Waste from feed and fish. Toxic even at small concentrations; dilution and less feed help.</dd></div>
+          <div class="card" data-tilt><dt class="meta">Nitrate · turbidity · temperature · salinity</dt><dd style="margin:4px 0 0">Long-term water quality, light penetration, thermal stress and osmotic balance.</dd></div>
         </dl>
       </div>
     </div>
   </section>
 
-  <section id="ponds">
+  <section id="ponds" data-reveal>
     <div class="wrap">
       <div class="section-head"><span class="num">02</span><h2>Ponds</h2></div>
       <div class="grid g3" id="pondGrid"><p class="note">Sign in to load pond status.</p></div>
     </div>
   </section>
 
-  <section id="whatif">
+  <section id="whatif" data-reveal>
     <div class="wrap">
       <div class="section-head"><span class="num">03</span><h2>What if the water changed?</h2></div>
       <div class="panel">
-        <div class="row" style="margin-bottom:8px">
+        <div class="row" style="margin-bottom:14px">
           <label for="pondSelect" style="font-weight:600">Pond</label>
-          <select id="pondSelect" style="padding:9px;border:1px solid var(--line);background:#fff"></select>
-          <label for="modeSelect" style="font-weight:600;margin-left:12px">Wording</label>
-          <select id="modeSelect" style="padding:9px;border:1px solid var(--line);background:#fff">
+          <select id="pondSelect" class="control-select"></select>
+          <label for="modeSelect" style="font-weight:600;margin-left:10px">Wording</label>
+          <select id="modeSelect" class="control-select">
             <option value="technical">Technical</option>
             <option value="farmer">Farmer</option>
           </select>
         </div>
-        <div class="row" id="scenarioRow" style="margin-bottom:10px">
+        <div class="row" id="scenarioRow" style="margin-bottom:18px">
           <span class="note">Demo scenario:</span>
           <button type="button" class="ghost" data-scenario="healthy" disabled>Healthy water</button>
           <button type="button" class="ghost" data-scenario="spike" disabled>Ammonia spike</button>
           <button type="button" class="ghost" data-scenario="crash" disabled>Pond crash</button>
           <span class="note" id="scenarioNote">One click sets all seven values for the selected pond and runs it.</span>
         </div>
-        <div id="sliders"></div>
-        <div class="row" style="margin-top:18px">
-          <button type="button" id="predictBtn">Predict</button>
-          <button type="button" class="ghost" id="csvBtn">Download CSV</button>
+
+        <div class="whatif-layout">
+          <div>
+            <div id="sliders"></div>
+            <div class="row" style="margin-top:20px">
+              <button type="button" id="predictBtn">Predict</button>
+              <button type="button" class="ghost" id="csvBtn">Download CSV</button>
+            </div>
+            <p class="error" id="whatifError" role="alert"></p>
+            <div id="whatifResult" aria-live="polite"></div>
+          </div>
+          <aside class="tank-card" aria-label="3D live glass aquarium preview">
+            <div class="tank-head">
+              <span>3D Glass Aquarium · FishTank GLB</span>
+              <span id="tankStateLabel">loading 3D aquarium…</span>
+            </div>
+            <div class="tank-stage" id="tankStageBox">
+              <canvas id="whatif3d" aria-hidden="true"></canvas>
+              <canvas id="whatifFish3d" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:12px"></canvas>
+            </div>
+            <p class="tank-caption">Drag to inspect the 3D glass aquarium. Fish stay bounded inside the glass walls and react live to Safe, Moderate, and Critical water states.</p>
+          </aside>
         </div>
-        <p class="error" id="whatifError" role="alert"></p>
-        <div id="whatifResult" aria-live="polite"></div>
       </div>
     </div>
   </section>
 
-  <section id="assistant">
+  <section id="assistant" data-reveal>
     <div class="wrap">
       <div class="section-head"><span class="num">04</span><h2>Ask the pond assistant</h2></div>
       <div class="panel">
@@ -273,33 +560,33 @@
     </div>
   </section>
 
-  <section id="trends">
+  <section id="trends" data-reveal>
     <div class="wrap">
       <div class="section-head"><span class="num">05</span><h2>Pollution Index over time</h2></div>
       <div class="chart-box">
         <p class="chart-empty" id="trendEmpty">Sign in to see the Pollution Index history.</p>
         <canvas id="trendChart" aria-label="Pollution Index history chart" role="img"></canvas>
       </div>
-      <p class="note" id="trendNote"></p>
+      <p class="note" id="trendNote" style="margin-top:10px"></p>
     </div>
   </section>
 
-  <section id="leaderboard">
+  <section id="leaderboard" data-reveal>
     <div class="wrap">
       <div class="section-head"><span class="num">06</span><h2>Model leaderboard</h2></div>
       <div style="overflow-x:auto"><table id="modelTable"><caption>Generated from models/leaderboard.json — never typed by hand.</caption></table></div>
-      <div id="perClass" style="margin-top:26px"></div>
+      <div id="perClass" style="margin-top:26px;overflow-x:auto"></div>
     </div>
   </section>
 
-  <section id="alerts">
+  <section id="alerts" data-reveal>
     <div class="wrap">
       <div class="section-head"><span class="num">07</span><h2>Alerts</h2></div>
       <ul class="alerts" id="alertList"><li>Sign in to load alerts.</li></ul>
     </div>
   </section>
 
-  <section id="pipeline">
+  <section id="pipeline" data-reveal>
     <div class="wrap">
       <div class="section-head"><span class="num">08</span><h2>How a reading is judged</h2></div>
       <div class="pipeline">
@@ -317,12 +604,13 @@
 
 <footer class="wrap">
   <p>AquaSentinel+ · software-first decision support · no IoT hardware. Synthetic evaluation data; labels are
-     derived from the same species ranges as the features, so results are not field validation.</p>
+     derived from the same species ranges as the features, so results are not field validation. 3D assets:
+     BarramundiFish (KhronosGroup, CC0) &amp; Fish Tank (Chris Ross / Poly Pizza, CC-BY 3.0).</p>
 </footer>
 
 <dialog id="loginDialog" aria-labelledby="loginTitle">
   <form id="loginForm" method="dialog">
-    <h2 id="loginTitle" style="font-size:1.4rem">Sign in</h2>
+    <h2 id="loginTitle" style="font-size:1.45rem;margin-bottom:16px">Sign in</h2>
     <div class="field">
       <label for="email">Email</label>
       <input id="email" name="email" type="email" autocomplete="username" value="admin@aquasentinel.demo" required>
@@ -357,8 +645,6 @@ const PARAMS = [
 
 const $ = (id) => document.getElementById(id);
 
-// Server text is inserted into a few templates, so escape it rather than trust it.
-// Numbers and static labels are unaffected; anything that could carry markup is neutralised.
 function esc(value) {
   return String(value === null || value === undefined ? "" : value)
     .replace(/&/g, "&amp;")
@@ -411,8 +697,6 @@ function setSignedIn(signedIn) {
     showSignInPrompt();
   } else {
     $("scenarioNote").textContent = "One click sets all seven values for the selected pond and runs it.";
-    // Do not leave the signed-out prompt on screen while the pond list loads:
-    // a slow or failed /api/ponds used to leave "Sign in..." under a working panel.
     updateAssistantContext();
     const pondId = $("pondSelect").value;
     resetChat(pondId
@@ -423,8 +707,6 @@ function setSignedIn(signedIn) {
 }
 
 function showPondPlaceholder() {
-  // The pond list needs a token, so signed-out the picker used to be an empty
-  // white box. Keep it legible: one disabled placeholder instead of nothing.
   const select = $("pondSelect");
   select.innerHTML = "";
   const option = document.createElement("option");
@@ -434,9 +716,15 @@ function showPondPlaceholder() {
   select.value = "";
 }
 
-/* ---------- club colours ---------- */
 function statusClass(value) {
   return ["Safe", "Moderate", "Critical"].includes(value) ? value : "Unknown";
+}
+
+function statusColor(band) {
+  if (band === "Critical") return "#ef4444";
+  if (band === "Moderate") return "#f59e0b";
+  if (band === "Safe") return "#10b981";
+  return "#64748b";
 }
 
 /* ---------- health ---------- */
@@ -478,6 +766,28 @@ $("loginForm").addEventListener("submit", async (event) => {
   }
 });
 
+/* ---------- 3D card tilt ---------- */
+function bindTiltCards(root = document) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  root.querySelectorAll(".card[data-tilt]").forEach((card) => {
+    if (card.dataset.tiltBound) return;
+    card.dataset.tiltBound = "1";
+    card.addEventListener("pointermove", (e) => {
+      const r = card.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width;
+      const py = (e.clientY - r.top) / r.height;
+      const rx = (0.5 - py) * 9;
+      const ry = (px - 0.5) * 10;
+      card.style.setProperty("--mx", (px * 100).toFixed(1) + "%");
+      card.style.setProperty("--my", (py * 100).toFixed(1) + "%");
+      card.style.transform = "perspective(900px) rotateX(" + rx.toFixed(2) + "deg) rotateY(" + ry.toFixed(2) + "deg) translateY(-3px)";
+    });
+    card.addEventListener("pointerleave", () => {
+      card.style.transform = "";
+    });
+  });
+}
+
 /* ---------- ponds ---------- */
 async function loadPonds() {
   const pondList = await (await api("/api/ponds")).json();
@@ -486,17 +796,27 @@ async function loadPonds() {
   const select = $("pondSelect");
   select.innerHTML = "";
   select.disabled = false;
+  const circumference = 2 * Math.PI * 26;
   for (const pond of pondList) {
     const result = pond.latest_result;
     const band = result ? result.final_classification : "Unknown";
+    const score = result ? result.pollution_index : 0;
+    const offset = circumference * (1 - Math.min(100, Math.max(0, score)) / 100);
     const card = document.createElement("article");
     card.className = "card";
+    card.setAttribute("data-tilt", "");
     card.innerHTML =
       '<p class="meta">' + esc(pond.id) + " · " + esc(pond.species) + "</p>" +
       "<h3>" + esc(pond.name) + "</h3>" +
       '<p class="note">' + esc(pond.location) + "</p>" +
       (result
-        ? '<p class="fig">' + result.pollution_index.toFixed(1) + '</p><p class="note">Pollution Index</p>' +
+        ? '<div class="pond-metrics"><div><p class="fig">' + score.toFixed(1) +
+          '</p><p class="note" style="margin:0">Pollution Index</p></div>' +
+          '<svg class="gauge-ring" viewBox="0 0 64 64" aria-hidden="true">' +
+            '<circle class="gauge-track" cx="32" cy="32" r="26"></circle>' +
+            '<circle class="gauge-fill" cx="32" cy="32" r="26" stroke="' + statusColor(band) +
+            '" stroke-dasharray="' + circumference.toFixed(1) + '" stroke-dashoffset="' + offset.toFixed(1) + '"></circle>' +
+          "</svg></div>" +
           '<span class="status ' + statusClass(band) + '">' + esc(band) + "</span>"
         : '<p class="note">No readings yet.</p>');
     grid.appendChild(card);
@@ -507,6 +827,7 @@ async function loadPonds() {
     option.textContent = pond.name + " (" + pond.species + ")";
     select.appendChild(option);
   }
+  bindTiltCards(grid);
   select.value = currentPond;
   buildSliders();
   updateAssistantContext();
@@ -524,15 +845,19 @@ function buildSliders() {
     const row = document.createElement("div");
     row.className = "slider-row";
     const id = "slider-" + param.key;
+    const unit = param.unit ? " " + param.unit : "";
     row.innerHTML =
       '<label for="' + id + '">' + param.label + "</label>" +
       '<input id="' + id + '" type="range" min="' + param.min + '" max="' + param.max +
       '" step="' + param.step + '" value="' + param.value + '" data-key="' + param.key + '">' +
-      '<output for="' + id + '" id="out-' + param.key + '">' + param.value + "</output>";
+      '<output for="' + id + '" id="out-' + param.key + '">' + param.value + unit + "</output>";
     box.appendChild(row);
     const input = row.querySelector("input");
     const output = row.querySelector("output");
-    const sync = () => { output.textContent = input.value; };
+    const sync = () => {
+      output.textContent = input.value + unit;
+      syncTankPreview();
+    };
     input.addEventListener("input", sync);
     sync();
   }
@@ -548,14 +873,10 @@ function readingFromSliders() {
 }
 
 /* ---------- demo scenarios ---------- */
-// Each scenario is expressed as a fraction of the species' safe-range width, so
-// the same three buttons work for shrimp, tilapia and carp without hard-coding
-// any safe range here: the numbers come from /api/species/{id}/ranges.
-// Measured against the seeded demo ponds: Safe / Moderate / Critical, in that order.
 const SCENARIOS = {
-  healthy: { key: null, offset: 0, label: "healthy water" },          // range midpoint: PI 0, no drift
-  spike: { key: "ammonia", offset: 1.2, label: "ammonia spike" },     // one parameter, 1.2 widths past the limit: PI ~30
-  crash: { key: null, offset: 1.0, label: "pond crash" },             // everything past the limit: PI ~95
+  healthy: { key: null, offset: 0, label: "healthy water" },
+  spike: { key: "ammonia", offset: 1.2, label: "ammonia spike" },
+  crash: { key: null, offset: 1.0, label: "pond crash" }
 };
 const rangeCache = {};
 const pondSpecies = {};
@@ -578,8 +899,6 @@ function scenarioValues(ranges, scenario) {
   for (const param of PARAMS) {
     const range = ranges[param.key];
     const width = Math.max(range.max - range.min, 1e-6);
-    // Start from the midpoint of the safe range, then push the parameter(s)
-    // this scenario is about past a limit. Dissolved oxygen fails low.
     let raw = (range.min + range.max) / 2;
     if (scenario.key === param.key) {
       raw = range.max + scenario.offset * width;
@@ -636,6 +955,7 @@ $("predictBtn").addEventListener("click", async () => {
     const payload = Object.assign({ pond_id: $("pondSelect").value, mode: $("modeSelect").value }, readingFromSliders());
     const body = await (await api("/api/predict", { method: "POST", body: JSON.stringify(payload) })).json();
     const cls = body.final_classification;
+    syncTankPreview(cls);
     const tone = cls === "Critical" ? "crit" : cls === "Moderate" ? "mod" : "";
     const recommendations = (body.recommendations || [])
       .map((item) => "<li>" + esc(item.message) + "</li>").join("");
@@ -650,8 +970,6 @@ $("predictBtn").addEventListener("click", async () => {
         (body.consistency_note ? '<p class="note">' + esc(body.consistency_note) + "</p>" : "") +
         (recommendations ? "<ul>" + recommendations + "</ul>" : "") +
       "</div>";
-    // The verdict sits under seven sliders, so on a laptop it can land below
-    // the fold. Bring it into view only when it is not already readable.
     if (resultBox.getBoundingClientRect().bottom > window.innerHeight - 16) {
       resultBox.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -687,8 +1005,6 @@ async function loadHistory() {
   try {
     const history = await (await api("/api/history/" + pond)).json();
     const times = history.map((entry) => new Date(entry.timestamp));
-    // Time-of-day labels only: full date-time labels rotate and get clipped at
-    // the left edge of the plot. The exact span is printed under the chart.
     const labels = times.map((when) =>
       when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     );
@@ -718,18 +1034,27 @@ async function loadHistory() {
         data: { labels, datasets: [{
           label: "Pollution Index",
           data: values,
-          borderColor: "#0f6b63",
-          backgroundColor: "rgba(15,107,99,.12)",
+          borderColor: "#2ee6c5",
+          backgroundColor: "rgba(46,230,197,.14)",
           fill: true,
-          tension: .25,
-          pointRadius: 3
+          tension: .3,
+          pointRadius: 3.5,
+          pointBackgroundColor: "#2ee6c5"
         }]},
         options: {
           responsive: true,
           maintainAspectRatio: false,
           scales: {
-            x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
-            y: { min: 0, max: 100, title: { display: true, text: "Pollution Index" } }
+            x: {
+              ticks: { color: "#9cb8b5", maxRotation: 0, autoSkip: true, maxTicksLimit: 8 },
+              grid: { color: "rgba(46,230,197,.08)" }
+            },
+            y: {
+              min: 0, max: 100,
+              ticks: { color: "#9cb8b5" },
+              grid: { color: "rgba(46,230,197,.08)" },
+              title: { display: true, text: "Pollution Index", color: "#9cb8b5" }
+            }
           },
           plugins: { legend: { display: false } }
         }
@@ -762,7 +1087,7 @@ async function loadLeaderboard() {
       "</tr>").join("");
     $("modelTable").innerHTML =
       "<caption>Generated from models/leaderboard.json — selected by CV macro-F1 on the training split.</caption>" +
-      "<thead><tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>Macro F1</th><th>CV mean ± std</th></tr></thead>" +
+      "<thead><tr><th>Model</th><th class=\"n\">Accuracy</th><th class=\"n\">Precision</th><th class=\"n\">Recall</th><th class=\"n\">F1</th><th class=\"n\">Macro F1</th><th class=\"n\">CV mean ± std</th></tr></thead>" +
       "<tbody>" + rows + "</tbody>";
 
     const perClass = Object.entries(data.per_class_metrics).map(([label, metrics]) =>
@@ -772,7 +1097,7 @@ async function loadLeaderboard() {
       '</td><td class="n">' + metrics.support + "</td></tr>").join("");
     $("perClass").innerHTML =
       '<table><caption>Per-class metrics for ' + esc(data.best_model) + "</caption>" +
-      "<thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr></thead>" +
+      "<thead><tr><th>Class</th><th class=\"n\">Precision</th><th class=\"n\">Recall</th><th class=\"n\">F1</th><th class=\"n\">Support</th></tr></thead>" +
       "<tbody>" + perClass + "</tbody></table>";
   } catch (error) {
     $("modelTable").innerHTML = "<caption>" + esc(error.message) + "</caption>";
@@ -796,7 +1121,7 @@ async function loadAlerts() {
         "<span class='status " + statusClass(alert.classification) + "'>" + esc(alert.classification) + "</span>" +
         "<div><strong>" + esc(alert.pond_name) + "</strong> · " + esc(alert.message) + "</div>" +
         "<div><span class='when'>" + new Date(alert.timestamp).toLocaleString() + "</span> " +
-        (alert.read ? "" : "<button type='button' class='ghost' style='padding:6px 9px' data-id='" + alert.id + "'>Mark read</button>") +
+        (alert.read ? "" : "<button type='button' class='ghost' style='padding:6px 10px' data-id='" + alert.id + "'>Mark read</button>") +
         "</div>";
       list.appendChild(item);
     }
@@ -833,7 +1158,6 @@ function addBubble(role, text, source) {
   if (empty) empty.remove();
   const bubble = document.createElement("div");
   bubble.className = "bubble " + (role === "user" ? "user" : "bot");
-  // textContent, never innerHTML: an LLM reply is untrusted text.
   bubble.textContent = text;
   if (source) {
     const tag = document.createElement("span");
@@ -853,8 +1177,6 @@ function resetChat(message) {
 }
 
 function showSignInPrompt() {
-  // A dead panel is worse than a gate: give the reader the button right here
-  // instead of making them hunt for the header's Sign in.
   chatHistory = [];
   const log = $("chatLog");
   log.innerHTML = "";
@@ -901,8 +1223,6 @@ async function sendQuestion(question) {
   $("chatError").textContent = "";
   addBubble("user", question, null);
   chatHistory.push({ role: "user", content: question });
-  // The backend accepts at most six previous turns; exclude the question we
-  // just added because it is sent separately as "message".
   const history = chatHistory.slice(-7, -1);
 
   const pending = addBubble("bot", "Thinking…", null);
@@ -956,17 +1276,651 @@ async function refreshAll() {
   await Promise.all([loadPonds(), loadHistory(), loadLeaderboard(), loadAlerts(), loadAssistantStatus()]);
 }
 
+/* ---------- 3D Hero Ocean Surface & Sensor Nodes ---------- */
+function initHero3D() {
+  const canvas = $("hero3d");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let w = 0, h = 0, dpr = 1;
+  let mx = 0, my = 0, tx = 0, ty = 0;
+  let visible = true;
+  const cols = 26, rows = 16;
+  const nodes = [
+    { label: "pH",  x: 1.9, y: -0.9, z: 3.4, phase: 0.2 },
+    { label: "DO",  x: 3.3, y: -0.4, z: 4.1, phase: 1.4 },
+    { label: "NH3", x: 1.1, y:  0.1, z: 4.8, phase: 2.5 },
+    { label: "NO3", x: 4.2, y: -1.1, z: 5.5, phase: 3.6 },
+    { label: "NTU", x: 2.5, y:  0.4, z: 3.8, phase: 4.4 },
+    { label: "°C",  x: 3.8, y:  0.2, z: 4.9, phase: 5.1 },
+    { label: "ppt", x: 1.6, y: -1.3, z: 5.3, phase: 5.9 }
+  ];
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = canvas.clientWidth || window.innerWidth;
+    h = canvas.clientHeight || 540;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  if (!reduced) {
+    window.addEventListener("pointermove", (e) => {
+      tx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 0.65;
+      ty = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 0.35;
+    }, { passive: true });
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver((entries) => {
+        visible = entries[0].isIntersecting;
+      }).observe(canvas);
+    }
+  }
+
+  function project(x, y, z) {
+    const yaw = mx * 0.35;
+    const pitch = 0.32 + my * 0.25;
+    const cx = Math.cos(yaw), sx = Math.sin(yaw);
+    const x1 = x * cx - z * sx;
+    const z1 = x * sx + z * cx;
+    const cy = Math.cos(pitch), sy = Math.sin(pitch);
+    const y2 = y * cy - z1 * sy;
+    const z2 = y * sy + z1 * cy + 5.2;
+    const compact = w < 640;
+    const scale = Math.min(w, h) * (compact ? 0.68 : 0.95) / Math.max(1.2, z2);
+    return { x: w * (compact ? 0.50 : 0.68) + x1 * scale, y: h * (compact ? 0.66 : 0.52) + y2 * scale, z: z2, s: scale };
+  }
+
+  let t = 0;
+  function frame() {
+    if (visible) {
+      mx += (tx - mx) * 0.05;
+      my += (ty - my) * 0.05;
+      ctx.clearRect(0, 0, w, h);
+
+      // Underwater caustic light shafts
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const rx = w * (0.45 + i * 0.14) + Math.sin(t * 0.4 + i) * 28;
+        const grad = ctx.createLinearGradient(rx, 0, rx - 90, h);
+        grad.addColorStop(0, "rgba(46,230,197,0.06)");
+        grad.addColorStop(1, "rgba(46,230,197,0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(rx - 22, 0);
+        ctx.lineTo(rx + 28, 0);
+        ctx.lineTo(rx - 40, h);
+        ctx.lineTo(rx - 140, h);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      const grid = [];
+      for (let r = 0; r < rows; r++) {
+        const rowPts = [];
+        for (let c = 0; c < cols; c++) {
+          const gx = (c - cols * 0.42) * 0.42;
+          const gz = (r - rows * 0.45) * 0.48;
+          const wave = Math.sin(gx * 0.85 + t * 1.1) * 0.22 + Math.cos(gz * 0.9 - t * 0.85) * 0.18;
+          rowPts.push(project(gx, 0.95 + wave, gz));
+        }
+        grid.push(rowPts);
+      }
+
+      ctx.lineWidth = 1;
+      for (let r = 0; r < rows; r++) {
+        ctx.beginPath();
+        for (let c = 0; c < cols; c++) {
+          const p = grid[r][c];
+          if (c === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        const alpha = 0.08 + (r / rows) * 0.24;
+        ctx.strokeStyle = "rgba(46,230,197," + alpha.toFixed(2) + ")";
+        ctx.stroke();
+      }
+      for (let c = 0; c < cols; c += 2) {
+        ctx.beginPath();
+        for (let r = 0; r < rows; r++) {
+          const p = grid[r][c];
+          if (r === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = "rgba(13,148,136,0.16)";
+        ctx.stroke();
+      }
+
+      const projectedNodes = nodes.map((n) => {
+        const bob = Math.sin(t * 1.3 + n.phase) * 0.22;
+        const p = project(n.x - 1.6, n.y + bob, n.z - 4.2);
+        return { p, label: n.label };
+      }).sort((a, b) => b.p.z - a.p.z);
+
+      for (const item of projectedNodes) {
+        const { p, label } = item;
+        const r = Math.max(10, p.s * 0.14);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * 1.7, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(46,230,197,0.12)";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(11,34,42,0.88)";
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#2ee6c5";
+        ctx.stroke();
+
+        ctx.fillStyle = "#e6f4f1";
+        ctx.font = "600 11px JetBrains Mono, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, p.x, p.y);
+      }
+
+      if (!reduced) t += 0.016;
+    }
+    if (!reduced) requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+/* ---------- 3D What-If Live Water Column ---------- */
+let tankState = { doVal: 6.2, turbVal: 33, nh3Val: 0.03, phVal: 7.9, band: "Safe" };
+let lastPredictBand = null;
+
+function computeWaterBand(s) {
+  if (lastPredictBand) return lastPredictBand;
+  if (s.nh3Val >= 0.20 || s.doVal < 3.2 || s.phVal < 5.5 || s.phVal > 9.8) return "Critical";
+  if (s.nh3Val > 0.08 || s.doVal < 4.5 || s.turbVal > 50 || s.phVal < 6.5 || s.phVal > 9.0) return "Moderate";
+  return "Safe";
+}
+
+function syncTankPreview(explicitBand) {
+  if (explicitBand) lastPredictBand = explicitBand;
+  else if (arguments.length === 0) lastPredictBand = null;
+  const get = (k, def) => {
+    const el = $("slider-" + k);
+    return el ? Number(el.value) : def;
+  };
+  const next = {
+    doVal: get("do", 6.2),
+    turbVal: get("turbidity", 33),
+    nh3Val: get("ammonia", 0.03),
+    phVal: get("ph", 7.9),
+    band: "Safe"
+  };
+  next.band = computeWaterBand(next);
+  tankState = next;
+
+  const label = $("tankStateLabel");
+  if (label) {
+    if (next.band === "Critical") { label.textContent = "Critical · gasping / listing"; label.style.color = "var(--coral)"; }
+    else if (next.band === "Moderate") { label.textContent = "Moderate · agitated / surface-seeking"; label.style.color = "var(--amber)"; }
+    else { label.textContent = "Safe · lively cruising"; label.style.color = "var(--cyan)"; }
+  }
+}
+
+function initWhatIf3D() {
+  const canvas = $("whatif3d");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let w = 0, h = 0, dpr = 1;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = canvas.clientWidth || 340;
+    h = canvas.clientHeight || 300;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  const bubbles = Array.from({ length: 42 }, (_, i) => ({
+    a: (i / 42) * Math.PI * 2,
+    r: 0.2 + ((i * 37) % 75) / 100,
+    y: (i * 23) % 100 / 100,
+    s: 1.8 + (i % 4) * 0.9
+  }));
+
+  let t = 0;
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    const cx = w * 0.5, topY = 82, botY = h - 64;
+    const rx = Math.min(w * 0.26, 100), ry = 14;
+
+    const stress = tankState.band === "Critical" ? 1.0 : tankState.band === "Moderate" ? 0.55 : 0.0;
+    const rCol = Math.round(0 + stress * 255);
+    const gCol = Math.round(212 - stress * 118);
+    const bCol = Math.round(255 - stress * 129);
+    const tint = "rgba(" + rCol + "," + gCol + "," + bCol + ",";
+
+    const glow = ctx.createRadialGradient(cx, h * 0.45, 16, cx, h * 0.5, w * 0.52);
+    glow.addColorStop(0, tint + "0.22)");
+    glow.addColorStop(1, "rgba(3,8,18,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+
+    const activeBubbles = Math.max(6, Math.min(42, Math.round(tankState.doVal * 4)));
+    const speed = 0.002 + tankState.doVal * 0.0005;
+    for (let i = 0; i < activeBubbles; i++) {
+      const b = bubbles[i];
+      if (!reduced) {
+        b.y -= speed;
+        if (b.y < 0) b.y = 1;
+      }
+      const angle = b.a + t * 0.55;
+      const bx = cx + Math.cos(angle) * rx * 0.82 * b.r;
+      const by = topY + b.y * (botY - topY) + Math.sin(angle) * ry * 0.35;
+      ctx.beginPath();
+      ctx.arc(bx, by, b.s, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(230,244,241,0.55)";
+      ctx.fill();
+    }
+
+    const hazeCount = Math.min(45, Math.round(tankState.turbVal * 0.55));
+    ctx.fillStyle = "rgba(245,158,11,0.38)";
+    for (let i = 0; i < hazeCount; i++) {
+      const px = cx + Math.sin(i * 1.9 + t * 0.3) * rx * 0.85;
+      const py = topY + 14 + ((i * 29) % Math.max(40, botY - topY - 24));
+      ctx.fillRect(px, py, 2.2, 2.2);
+    }
+
+    if (!reduced) {
+      t += 0.02;
+      requestAnimationFrame(draw);
+    }
+  }
+  draw();
+}
+
+/* ---------- Scroll Reveal & Active Nav ---------- */
+function initScrollMotion() {
+  const reveals = document.querySelectorAll("[data-reveal]");
+  if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    reveals.forEach((el) => el.setAttribute("data-reveal", "in"));
+    return;
+  }
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.setAttribute("data-reveal", "in");
+        io.unobserve(entry.target);
+      }
+    }
+  }, { threshold: 0.08 });
+  reveals.forEach((el) => io.observe(el));
+
+  const links = [...document.querySelectorAll("nav.tabs a")];
+  const spy = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        const id = "#" + entry.target.id;
+        links.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === id));
+      }
+    }
+  }, { rootMargin: "-35% 0px -55% 0px" });
+  document.querySelectorAll("main section[id]").forEach((sec) => spy.observe(sec));
+}
+
+/* ---------- Real 3D Glass Aquarium & Fish Overlay (Three.js + GLB) ---------- */
+function initReal3DFishes() {
+  if (typeof THREE === "undefined" || typeof THREE.GLTFLoader !== "function") return;
+  const heroCanvas = $("heroFish3d");
+  const tankCanvas = $("whatifFish3d");
+  if (!heroCanvas && !tankCanvas) return;
+
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const loader = new THREE.GLTFLoader();
+
+  function createStage(canvas, cameraZ) {
+    if (!canvas) return null;
+    try {
+      const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+      camera.position.set(0, 0.32, cameraZ);
+      camera.lookAt(0, 0, 0);
+
+      const ambient = new THREE.AmbientLight(0xdff8ff, 1.55);
+      scene.add(ambient);
+      const hemi = new THREE.HemisphereLight(0x7beeff, 0x051424, 1.45);
+      scene.add(hemi);
+      const key = new THREE.DirectionalLight(0xffffff, 1.9);
+      key.position.set(2.5, 4.5, 5);
+      scene.add(key);
+      const rim = new THREE.DirectionalLight(0x00d4ff, 1.4);
+      rim.position.set(-4, 1.5, -2.5);
+      scene.add(rim);
+
+      function resize() {
+        const w = canvas.clientWidth || 380;
+        const h = canvas.clientHeight || 360;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / Math.max(1, h);
+        camera.updateProjectionMatrix();
+      }
+      resize();
+      window.addEventListener("resize", resize);
+      if ("ResizeObserver" in window) new ResizeObserver(resize).observe(canvas);
+      return { renderer, scene, camera, rim, fishes: [], root: new THREE.Group() };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const heroStage = createStage(heroCanvas, 5.2);
+  const tankStage = createStage(tankCanvas, 3.25);
+  if (!heroStage && !tankStage) return;
+
+  let tankYaw = 0.24, tankPitch = 0.08, targetYaw = 0.24, targetPitch = 0.08;
+  let dragging = false, lastPx = 0, lastPy = 0;
+  const tankBoxEl = $("tankStageBox");
+  if (tankStage) {
+    tankStage.scene.add(tankStage.root);
+    if (tankBoxEl && !reduced) {
+      tankBoxEl.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        lastPx = e.clientX;
+        lastPy = e.clientY;
+      });
+      window.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        targetYaw += (e.clientX - lastPx) * 0.008;
+        targetPitch = Math.max(-0.35, Math.min(0.45, targetPitch + (e.clientY - lastPy) * 0.006));
+        lastPx = e.clientX;
+        lastPy = e.clientY;
+      }, { passive: true });
+      window.addEventListener("pointerup", () => { dragging = false; });
+    }
+  }
+
+  function makeSwimFish(template, scale, phaseOffset, startPos, startVel) {
+    const wrapper = new THREE.Group();
+    const clone = template.clone(true);
+    const uniform = { uSwimTime: { value: phaseOffset }, uSwimAmp: { value: 0.08 } };
+
+    clone.traverse((child) => {
+      if (child.isMesh && child.material) {
+        const mat = child.material.clone();
+        if (typeof mat.metalness === "number") mat.metalness = Math.min(mat.metalness, 0.2);
+        if (typeof mat.roughness === "number") mat.roughness = Math.max(mat.roughness, 0.38);
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.uSwimTime = uniform.uSwimTime;
+          shader.uniforms.uSwimAmp = uniform.uSwimAmp;
+          shader.vertexShader =
+            "uniform float uSwimTime;\nuniform float uSwimAmp;\n" + shader.vertexShader;
+          shader.vertexShader = shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\n" +
+            "float swimTail = clamp(0.5 - transformed.z, 0.0, 1.0);\n" +
+            "transformed.x += sin(uSwimTime - transformed.z * 5.2) * uSwimAmp * (swimTail * swimTail);"
+          );
+        };
+        child.material = mat;
+      }
+    });
+
+    wrapper.add(clone);
+    wrapper.scale.setScalar(scale);
+    return {
+      group: wrapper,
+      uniform,
+      scale,
+      halfLen: scale * 0.52,
+      pos: startPos || new THREE.Vector3(),
+      vel: startVel || new THREE.Vector3(0.3, 0.02, 0.2),
+      yaw: 0,
+      phase: phaseOffset
+    };
+  }
+
+  let waterMat = null;
+  const tankInner = { x: 0.72, y: 0.34, z: 0.38 };
+
+  if (tankStage) {
+    // Load real open-source FishTank.glb (CC-BY 3.0) and derive exact inner bounds from its geometry
+    loader.load("assets/FishTank.glb", (tankGltf) => {
+      const tankRaw = tankGltf.scene;
+      const tBox = new THREE.Box3().setFromObject(tankRaw);
+      const tSize = new THREE.Vector3();
+      const tCenter = new THREE.Vector3();
+      tBox.getSize(tSize);
+      tBox.getCenter(tCenter);
+
+      tankRaw.position.sub(tCenter);
+      const tankNorm = new THREE.Group();
+      tankNorm.add(tankRaw);
+      const scaleFactor = 2.15 / Math.max(tSize.x, tSize.y, tSize.z, 0.001);
+      tankNorm.scale.setScalar(scaleFactor);
+
+      // Derive exact interior water bounds from FishTank.glb's own scaled dimensions
+      tankInner.x = (tSize.x * scaleFactor) * 0.40;
+      tankInner.y = (tSize.y * scaleFactor) * 0.28;
+      tankInner.z = (tSize.z * scaleFactor) * 0.38;
+
+      tankNorm.traverse((child) => {
+        if (child.isMesh && child.material) {
+          const name = (child.name + " " + (child.material.name || "")).toLowerCase();
+          if (name.includes("glass") || name.includes("water") || child.material.transparent) {
+            child.material = new THREE.MeshPhysicalMaterial({
+              color: 0xa5f3fc,
+              transparent: true,
+              opacity: 0.20,
+              roughness: 0.05,
+              metalness: 0.06,
+              clearcoat: 1.0,
+              clearcoatRoughness: 0.04,
+              reflectivity: 0.96,
+              side: THREE.DoubleSide,
+              depthWrite: false
+            });
+            child.renderOrder = 2;
+          }
+        }
+      });
+
+      tankStage.root.add(tankNorm);
+
+      // Subtle interior water-tint volume fitted strictly inside FishTank.glb's inner walls
+      const waterGeo = new THREE.BoxGeometry(tankInner.x * 1.92, tankInner.y * 1.85, tankInner.z * 1.92);
+      waterMat = new THREE.MeshBasicMaterial({
+        color: 0x00d4ff,
+        transparent: true,
+        opacity: 0.08,
+        side: THREE.BackSide,
+        depthWrite: false
+      });
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.y = -tankInner.y * 0.05;
+      waterMesh.renderOrder = 1;
+      tankStage.root.add(waterMesh);
+    });
+  }
+
+  loader.load("assets/BarramundiFish.glb", (gltf) => {
+    const raw = gltf.scene;
+    const box = new THREE.Box3().setFromObject(raw);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    raw.position.sub(center);
+    const normalized = new THREE.Group();
+    normalized.add(raw);
+    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+    normalized.scale.setScalar(1 / maxDim);
+    if (size.x > size.z) normalized.rotation.y = Math.PI / 2;
+
+    if (heroStage) {
+      const specs = [
+        { scale: 1.65, rx: 2.7, rz: 1.1, y: -0.22, speed: 0.42, phase: 0.0 },
+        { scale: 1.25, rx: 2.2, rz: 0.9, y:  0.42, speed: 0.55, phase: 2.1 },
+        { scale: 0.98, rx: 3.0, rz: 1.3, y: -0.72, speed: 0.36, phase: 4.3 }
+      ];
+      for (const s of specs) {
+        const fish = makeSwimFish(normalized, s.scale, s.phase);
+        heroStage.scene.add(fish.group);
+        heroStage.fishes.push({ fish, spec: s });
+      }
+    }
+
+    if (tankStage) {
+      const f1 = makeSwimFish(
+        normalized, 0.48, 0.4,
+        new THREE.Vector3(-0.18, 0.02, 0.04),
+        new THREE.Vector3(0.38, 0.03, 0.22)
+      );
+      const f2 = makeSwimFish(
+        normalized, 0.38, 2.7,
+        new THREE.Vector3(0.18, -0.10, -0.04),
+        new THREE.Vector3(-0.34, -0.02, 0.24)
+      );
+      tankStage.root.add(f1.group);
+      tankStage.root.add(f2.group);
+      tankStage.fishes.push(f1, f2);
+      syncTankPreview(lastPredictBand || undefined);
+    }
+
+    let t = 0;
+    const dt = 0.016;
+    function tick() {
+      if (heroStage) {
+        const heroOffset = heroCanvas && heroCanvas.clientWidth < 640 ? 0.15 : 1.35;
+        for (const item of heroStage.fishes) {
+          const { fish, spec } = item;
+          const a = t * spec.speed + spec.phase;
+          const nx = heroOffset + Math.cos(a) * spec.rx * 0.72;
+          const nz = Math.sin(a * 2) * spec.rz * 0.65;
+          const ny = spec.y + Math.sin(a * 1.7) * 0.14;
+          const dx = -Math.sin(a) * spec.rx * 0.72 * spec.speed;
+          const dz = Math.cos(a * 2) * 2 * spec.rz * 0.65 * spec.speed;
+          fish.group.position.set(nx, ny, nz);
+          fish.group.rotation.y = Math.atan2(dx, dz);
+          fish.group.rotation.z = Math.sin(a * 2) * 0.08;
+          fish.uniform.uSwimTime.value = t * 5.2 + spec.phase;
+        }
+        heroStage.renderer.render(heroStage.scene, heroStage.camera);
+      }
+
+      if (tankStage) {
+        if (!dragging && !reduced) targetYaw += 0.0022;
+        tankYaw += (targetYaw - tankYaw) * 0.08;
+        tankPitch += (targetPitch - tankPitch) * 0.08;
+        tankStage.root.rotation.y = tankYaw;
+        tankStage.root.rotation.x = tankPitch;
+
+        const band = tankState.band || "Safe";
+        let speedMul = 1.0, swimFreq = 5.6, swimAmp = 0.08, targetYBias = 0.0, listRoll = 0.0, pitchTilt = 0.0;
+        if (band === "Critical") {
+          tankStage.rim.color.setHex(0xff5e7e);
+          if (waterMat) { waterMat.color.setHex(0xff5e7e); waterMat.opacity = 0.15; }
+          speedMul = 0.30;
+          swimFreq = 11.5;
+          swimAmp = 0.04;
+          targetYBias = 0.18;
+          listRoll = 0.46 + Math.sin(t * 3.1) * 0.12;
+          pitchTilt = -0.26;
+        } else if (band === "Moderate") {
+          tankStage.rim.color.setHex(0xf59e0b);
+          if (waterMat) { waterMat.color.setHex(0xf59e0b); waterMat.opacity = 0.12; }
+          speedMul = 1.38;
+          swimFreq = 9.5;
+          swimAmp = 0.14;
+          targetYBias = 0.10;
+          listRoll = Math.sin(t * 4.5) * 0.14;
+          pitchTilt = Math.sin(t * 3.8) * 0.10;
+        } else {
+          tankStage.rim.color.setHex(0x00d4ff);
+          if (waterMat) { waterMat.color.setHex(0x00d4ff); waterMat.opacity = 0.08; }
+        }
+
+        for (const f of tankStage.fishes) {
+          const padXZ = f.halfLen + 0.08;
+          const padY = f.scale * 0.24 + 0.06;
+          const limX = Math.max(0.12, tankInner.x - padXZ);
+          const limY = Math.max(0.10, tankInner.y - padY);
+          const limZ = Math.max(0.10, tankInner.z - padXZ);
+
+          if (!reduced) {
+            // Smooth boundary steering before hitting the glass walls
+            const turnZone = 0.18;
+            if (f.pos.x > limX - turnZone) f.vel.x -= (f.pos.x - (limX - turnZone)) * 4.5 * dt;
+            if (f.pos.x < -limX + turnZone) f.vel.x += ((-limX + turnZone) - f.pos.x) * 4.5 * dt;
+            if (f.pos.z > limZ - turnZone) f.vel.z -= (f.pos.z - (limZ - turnZone)) * 4.5 * dt;
+            if (f.pos.z < -limZ + turnZone) f.vel.z += ((-limZ + turnZone) - f.pos.z) * 4.5 * dt;
+
+            const desiredY = Math.max(-limY, Math.min(limY, targetYBias + Math.sin(t * 1.3 + f.phase) * 0.08));
+            f.vel.y += (desiredY - f.pos.y) * 1.8 * dt;
+
+            // Gentle organic wander
+            f.vel.x += Math.sin(t * 1.1 + f.phase) * 0.18 * dt;
+            f.vel.z += Math.cos(t * 0.9 + f.phase) * 0.18 * dt;
+
+            const baseSpeed = 0.42 * speedMul;
+            const curLen = Math.hypot(f.vel.x, f.vel.y, f.vel.z) || 0.001;
+            f.vel.multiplyScalar(baseSpeed / curLen);
+
+            f.pos.addScaledVector(f.vel, dt);
+          }
+
+          // Hard clamp so no fish can ever escape the 3D glass aquarium
+          f.pos.x = Math.max(-limX, Math.min(limX, f.pos.x));
+          f.pos.y = Math.max(-limY, Math.min(limY, f.pos.y));
+          f.pos.z = Math.max(-limZ, Math.min(limZ, f.pos.z));
+
+          const targetYawFish = Math.atan2(f.vel.x, f.vel.z);
+          let diff = targetYawFish - f.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          f.yaw += diff * 0.12;
+
+          f.group.position.copy(f.pos);
+          f.group.rotation.y = f.yaw;
+          f.group.rotation.z = listRoll || Math.sin(t * 1.8 + f.phase) * 0.04;
+          f.group.rotation.x = pitchTilt;
+          f.uniform.uSwimTime.value = t * swimFreq + f.phase;
+          f.uniform.uSwimAmp.value = swimAmp;
+        }
+        tankStage.renderer.render(tankStage.scene, tankStage.camera);
+      }
+
+      if (!reduced) {
+        t += dt;
+        requestAnimationFrame(tick);
+      }
+    }
+    tick();
+  });
+}
+
 if (location.protocol === "file:") {
-  // A file:// page cannot call the API (the browser blocks the cross-origin
-  // request and the console fills with CORS errors), so say what to do instead.
   $("serveBanner").hidden = false;
   $("health").textContent = "serve the folder over http://";
 } else {
   loadHealth();
-  loadLeaderboard();   // public endpoint: the Models table should not wait for sign-in
+  loadLeaderboard();
 }
 buildSliders();
 setSignedIn(false);
+bindTiltCards(document);
+initHero3D();
+initWhatIf3D();
+initScrollMotion();
+initReal3DFishes();
 </script>
 </body>
 </html>

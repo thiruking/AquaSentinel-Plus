@@ -87,10 +87,19 @@ def _explanation(index: dict, species: str, anomaly: dict, trend: dict, final: s
         reverse=True,
     )[:2]
 
-    if band == "Safe":
+    if band == "Safe" and not ranked:
         text = (
             f"Pollution Index {score} (Safe): every parameter is inside the "
             f"{species} safe range."
+        )
+    elif band == "Safe":
+        drivers = ", ".join(
+            f"{parameter} ({item['contribution_share_pct']:.1f}%)"
+            for parameter, item in ranked
+        )
+        text = (
+            f"Pollution Index {score} (Safe): minor deviation in {drivers}, "
+            f"still within the {species} Safe band."
         )
     else:
         drivers = ", ".join(
