@@ -152,7 +152,7 @@ Evaluate and test:
 cd backend
 python evaluate.py                # results/metrics.json + results/summary.md + figures
 python evaluate.py --ceiling-only # refresh the class distribution and noise ceiling only
-python -m pytest -q               # 163 passed
+python -m pytest -q               # 165 passed
 python -m pytest --cov=. --cov-report=term-missing
 ```
 
