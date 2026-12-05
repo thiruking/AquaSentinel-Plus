@@ -1,4 +1,5 @@
 cff-version: 1.2.0
+type: software
 message: "If you use this software or its results, please cite the repository and the conference paper."
 title: "AquaSentinel+: software-first water-quality decision support for coastal aquaculture"
 abstract: >-
@@ -13,11 +14,11 @@ authors:
     given-names: P.
     affiliation: "Saveetha Engineering College, Department of AI & ML"
   - family-names: Thirumalai
-    given-names: K
+    given-names: K.
     affiliation: "Saveetha Engineering College, Department of AI & ML"
-  - name: Harineesha
+  - family-names: Harineesha
     affiliation: "Saveetha Engineering College, Department of AI & ML"
-  - name: Saran
+  - family-names: Saran
     affiliation: "Saveetha Engineering College, Department of AI & ML"
 version: 1.0.0
 date-released: "2026-12-04"
