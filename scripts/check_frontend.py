@@ -100,6 +100,16 @@ def static_checks() -> tuple[list[tuple[str, bool, str]], bool]:
             "",
         ),
         (
+            "signed-out chat explains and offers sign-in",
+            "function showSignInPrompt()" in source and 'button.textContent = "Sign in"' in source,
+            "",
+        ),
+        (
+            "disabled fields look disabled",
+            "input:disabled" in html and "select:disabled" in html,
+            "",
+        ),
+        (
             "file:// opening is explained instead of failing silently",
             'location.protocol === "file:"' in source and 'id="serveBanner"' in html,
             "",
@@ -144,6 +154,13 @@ def render_checks(url: str) -> list[tuple[str, bool, str]] | None:
             "assistant panel waits for sign-in",
             (lambda tag: tag is not None and "disabled" in tag.group(0))(
                 re.search(r'<input[^>]*id="chatInput"[^>]*>', dom)
+            ),
+            "",
+        ),
+        (
+            "signed-out chat offers a sign-in button",
+            (lambda log: log is not None and "<button" in log.group(0))(
+                re.search(r'id="chatLog".*?</div>', dom, re.S)
             ),
             "",
         ),

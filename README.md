@@ -162,8 +162,8 @@ python -m pytest --cov=. --cov-report=term-missing
 Frontend checks (from the repository root; `--render` needs the API and static server running):
 
 ```bash
-python scripts/check_frontend.py            # 22 static checks: node --check + structural invariants
-python scripts/check_frontend.py --render   # 32 checks, also inspects the DOM in headless Edge/Chrome
+python scripts/check_frontend.py            # 24 static checks: node --check + structural invariants
+python scripts/check_frontend.py --render   # 35 checks, also inspects the DOM in headless Edge/Chrome
 python scripts/smoke_api.py                 # 36 live endpoint checks against :8000
 python scripts/security_check.py            # 27 live security checks: auth, CORS, headers, bounds, limits
 ```

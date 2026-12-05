@@ -53,6 +53,9 @@
   .hero button{border-color:#7fd9c9;background:#7fd9c9;color:var(--ink)}
   .hero button.ghost{background:transparent;color:#dff2ee;border-color:#4d7a78}
   button:disabled{opacity:.55;cursor:not-allowed}
+  /* A disabled field must look disabled. The chat input is disabled before
+     sign-in and used to look identical to an active one, so typing did nothing. */
+  input:disabled,select:disabled,textarea:disabled{opacity:.6;cursor:not-allowed;background:#efeadd}
 
   section{padding:clamp(44px,6vw,72px) 0;border-bottom:1px solid var(--line)}
   .section-head{display:flex;align-items:baseline;gap:16px;margin-bottom:28px}
@@ -118,6 +121,7 @@
   .bubble.bot{justify-self:start;background:#eef4f1;border:1px solid var(--line);border-bottom-left-radius:2px}
   .bubble.bot[data-pending="1"]{color:var(--muted);font-style:italic}
   .bubble .src{display:block;margin-top:9px;font:600 .66rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .bubble button.inline{margin-top:10px;padding:8px 14px;font-size:.82rem}
   .chat-suggestions{margin-bottom:10px}
   .chat-form{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:stretch}
   .chat-form input{font:1rem/1.4 var(--sans);padding:11px 12px;border:1px solid var(--line);background:#fff;color:var(--ink);width:100%}
@@ -247,7 +251,7 @@
       <div class="panel">
         <div class="assistant-head">
           <p class="note" id="assistantContext">Answers use the latest reading of the pond selected in What-if.</p>
-          <span class="badge" id="assistantMode">guidance engine</span>
+          <span class="badge" id="assistantMode" title="Answers are built by the local rule engine from the stored verdict. Set AQUASENTINEL_LLM_API_KEY to use an AI model.">guidance engine</span>
         </div>
         <div class="chat" id="chatLog" role="log" aria-live="polite" aria-relevant="additions text">
           <p class="chat-empty" id="chatEmpty">Sign in, then ask what to do about the current reading.</p>
@@ -403,9 +407,18 @@ function setSignedIn(signedIn) {
     $("trendEmpty").textContent = "Sign in to see the Pollution Index history.";
     $("trendEmpty").hidden = false;
     $("assistantMode").textContent = "guidance engine";
-    resetChat("Sign in to ask about the current reading.");
+    updateAssistantContext();
+    showSignInPrompt();
   } else {
     $("scenarioNote").textContent = "One click sets all seven values for the selected pond and runs it.";
+    // Do not leave the signed-out prompt on screen while the pond list loads:
+    // a slow or failed /api/ponds used to leave "Sign in..." under a working panel.
+    updateAssistantContext();
+    const pondId = $("pondSelect").value;
+    resetChat(pondId
+      ? "Ask me about the latest reading of " + pondLabel(pondId) +
+        " — the verdict, why it happened, or what to do first."
+      : "Loading the pond list…");
   }
 }
 
@@ -839,11 +852,34 @@ function resetChat(message) {
   if (message) addBubble("bot", message, null);
 }
 
+function showSignInPrompt() {
+  // A dead panel is worse than a gate: give the reader the button right here
+  // instead of making them hunt for the header's Sign in.
+  chatHistory = [];
+  const log = $("chatLog");
+  log.innerHTML = "";
+  const bubble = document.createElement("div");
+  bubble.className = "bubble bot";
+  bubble.textContent = "Sign in to ask about the current reading.";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "inline";
+  button.textContent = "Sign in";
+  button.addEventListener("click", () => {
+    if (!$("loginDialog").open) $("loginDialog").showModal();
+  });
+  bubble.appendChild(button);
+  log.appendChild(bubble);
+}
+
 async function loadAssistantStatus() {
   if (!token) return;
   try {
     const data = await (await api("/api/assistant/status")).json();
     $("assistantMode").textContent = data.configured ? "AI · " + data.model : "guidance engine";
+    $("assistantMode").title = data.configured
+      ? "Answers come from " + data.model + " via " + data.provider + "."
+      : "Answers are built by the local rule engine from the stored verdict. Set AQUASENTINEL_LLM_API_KEY to use an AI model.";
   } catch (error) {
     $("assistantMode").textContent = "guidance engine";
   }
