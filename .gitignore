@@ -10,6 +10,9 @@ htmlcov/
 backend/models/*.pkl
 backend/models/*.json
 data/raw/*
+# The external-data study reads its sources from backend/data/raw/. Datasets are
+# never committed: the Kaggle archive has no licence and both are tens of MB.
+backend/data/raw/
 coverage-run.txt
 frontend/.inline-check.js
 
@@ -18,6 +21,13 @@ backend/results/*
 !backend/results/summary.md
 !backend/results/metrics.json
 !backend/results/fig_*.png
+# The external-data study quotes its own output, so those two files are kept too.
+# The directory has to be re-included first: git cannot re-include a file whose
+# parent directory is excluded.
+!backend/results/real/
+backend/results/real/*
+!backend/results/real/summary.md
+!backend/results/real/metrics.json
 
 # Local secrets (the assistant key lives here, never in git)
 .env

@@ -80,21 +80,108 @@ Cleaning steps, all recorded in `df.attrs["cleaning_log"]`:
 (mg/L, NTU, C, ppt). Nothing rescales units, because a wrong guess there silently corrupts every
 downstream number.
 
-## 4. Candidate external datasets (not integrated)
+## 4. External datasets: what was downloaded, and what it turned out to be
 
-Named in the project notes:
+Two public datasets named in the project notes were downloaded on 2026-12-13 and inspected.
+Both live in `backend/data/raw/`, which is **git-ignored and never committed**.
 
-- *Aquaculture Water Quality Dataset* — Mendeley `y78ty2g293`
-- Kaggle `apgopi/pondsdata`
+### 4.1 Integrity and licence
 
-Neither is downloaded, bundled, or referenced by code. Before adding one:
+| dataset | file | SHA-256 | verified against | licence |
+|---|---|---|---|---|
+| Mendeley `y78ty2g293` v2 | `WQD.xlsx`, 925,902 B | `5f50c56347c6314e1ac9bd3ce27e7edabd9a005eecd02713ad059cb388ece261` | the publisher's own `sha256_hash` field — **match** | **CC BY 4.0** |
+| Kaggle `apgopi/pondsdata` | `pondsdata.zip`, 7.3 MB, 5 CSVs | `5e7202c4094bc0305224c5fe9de2cf885edaeb1a8915aef3563ef2c80a37edff` | nothing — Kaggle publishes no checksum, so this hash is only a local record | **Unknown**. Do not redistribute; do not commit. |
 
-1. read the licence and record it here,
-2. check the parameter units against section 3,
-3. confirm the species (shrimp/tilapia/carp) or map them,
-4. never copy its accuracy numbers into the paper without re-running `evaluate.py`.
+`WQD.xlsx` is converted once to `WQD.csv` by `backend/experiments/xlsx_to_csv.py` (stdlib
+only), so the study needs no XLSX reader and `openpyxl` is still not a dependency.
 
-## 5. Reproducing the numbers
+### 4.2 Kaggle `apgopi/pondsdata`: the label is a dissolved-oxygen threshold rule
+
+Measured on `Aquaponds Dataset.csv` (50,000 rows). The published `label_3class` splits
+**only** on dissolved oxygen:
+
+| label | DO range (mg/L) | rows |
+|---|---|---|
+| 0 | 0.0000 - 7.2285 | 16,666 |
+| 1 | 7.2314 - 12.8256 | 16,666 |
+| 2 | 12.8262 - 25.4976 | 16,668 |
+
+Those ranges are disjoint, so thresholding DO at the two midpoints reproduces the published
+label for **100.00%** of readings. Cutting DO at its own terciles gives the same 100.00% on
+the unfiltered column (cut points 7.2315 / 12.8263). Every other parameter overlaps across
+all three classes; the study's threshold diagnostic scores them at 36-42% (see
+`backend/results/real/summary.md`, "Single-parameter label diagnostic"). The three classes
+are balanced to 16,666 / 16,666 / 16,668 because the label *is* the split point.
+
+Consequences, all of which must be stated wherever this data is mentioned:
+
+- The label is **not a water-quality assessment**. It says which third of the oxygen
+  column a reading falls in.
+- Any classifier reaches ~100% accuracy on it, which is a **dataset leak, not a result**.
+  `train_and_evaluate` flags it (`flagged_suspicious`, accuracy >= 99.5%) and the study
+  reports the flag instead of hiding it.
+- Both extremes are physically impossible for a pond: DO runs to 25.5 mg/L (saturation at
+  27 C is about 8 mg/L) and temperature to 45.5 C, with 12 rows at exactly 0 C.
+- Six of the seven parameters exist (pH, DO, ammonia, nitrate, turbidity, temperature).
+  **Salinity is in none of the five files.** It is never imputed.
+- The ponds hold murrel, catla and a multispecies mix. The closest profile in
+  `SPECIES_PROFILES` is `carp`, which is what the study uses; catla is not *C. carpio*.
+
+### 4.3 Mendeley `y78ty2g293`: threshold-derived, not measured
+
+- 4,300 rows, 14 features, classes 0/1/2 with 1,400 / 1,400 / 1,500 rows.
+- The authors state the rows are *"prepared based on the threshold values of each input
+  feature"* for acceptable / desirable / stress ranges. It is a threshold-derived dataset,
+  not field telemetry, so it cannot supply field accuracy either.
+- Only four parameters are unit-compatible with this project: `pH`, `DO (mg/L)`,
+  `Ammonia (mg/L)`, `Temp (C)`. `Turbidity` is a **Secchi depth in cm**, not NTU, so it is
+  excluded rather than converted. There is **no salinity**, and the nitrate-family column
+  is **nitrite**, which is a different ion.
+- Temperature is Celsius (median 25.0 °C), but 100 of 4,300 rows exceed 45 °C and 70 fall
+  below 10 °C. Those are filtered as impossible and the drop is counted in the log.
+
+### 4.4 What this means for the project
+
+Neither dataset can support a real-pond accuracy claim. What they *can* support is
+section 5's study: the pipeline runs unchanged on external feature distributions, the
+Kaggle label is demonstrably a single-parameter split, and the Isolation Forest works on
+unlabelled readings. Quote the study, not the datasets' own papers.
+
+## 5. External-data study (`backend/experiments/real_data_study.py`)
+
+Four experiments, all written to `backend/results/real/metrics.json` and
+`backend/results/real/summary.md`. Nothing is stored in `models/`; the study passes
+`save_artifacts=False` so a research run can never overwrite the model the API serves.
+
+| id | data | label | what it can show |
+|---|---|---|---|
+| A | Kaggle, 6 parameters | *our* Pollution Index band | the pipeline runs unchanged on external feature distributions — **still circular**, not field accuracy |
+| B | Kaggle, 6 parameters | the dataset's own `label_3class` | an independent label; here it exposes that the label is a DO tercile (§4.2) |
+| C | Mendeley, 4 parameters | the authors' `Water Quality` | does a threshold-derived label from a different source behave like ours |
+| D | Kaggle time series, 6 parameters | none — Isolation Forest | the one unsupervised use, which needs no label at all |
+
+Protocol is the project's own: stratified 5-fold CV macro-F1 on the training split only,
+hold-out test evaluated once, scaler refit inside each fold. Each supervised experiment
+takes a stratified subsample (`--max-rows`, default 12,000) so the RBF-SVM stays inside a
+sane runtime; the subsample size is recorded in the JSON.
+
+```bash
+cd backend
+
+# one-off: XLSX -> CSV with the stdlib (no openpyxl dependency)
+python experiments/xlsx_to_csv.py data/raw/WQD.xlsx data/raw/WQD.csv
+
+# all four experiments
+python experiments/real_data_study.py
+
+# fast pass / individual experiments
+python experiments/real_data_study.py --max-rows 2000 --cv-folds 3
+python experiments/real_data_study.py --skip A C
+```
+
+Missing sources make the script print the paths and exit 1 — it never fabricates a file.
+
+## 6. Reproducing the numbers
 
 ```bash
 cd backend

@@ -20,14 +20,27 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 
-from species_config import PARAMETERS, SEED, SPECIES_PROFILES
+from species_config import (
+    SEED,
+    SPECIES_PROFILES,
+    resolve_parameters,
+)
 
 SPECIES_COLUMNS = [f"species_{species}" for species in sorted(SPECIES_PROFILES)]
 
 
-def build_features(frame: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
-    """Return the feature matrix (parameters + one-hot species) and its columns."""
-    missing = [parameter for parameter in PARAMETERS if parameter not in frame.columns]
+def build_features(
+    frame: pd.DataFrame,
+    parameters=None,
+) -> tuple[pd.DataFrame, list[str]]:
+    """Return the feature matrix (parameters + one-hot species) and its columns.
+
+    ``parameters`` defaults to all seven. Pass an explicit subset for an external
+    dataset that does not carry every parameter; the species one-hot block is
+    unchanged, so the model still knows which species a reading belongs to.
+    """
+    names = resolve_parameters(parameters)
+    missing = [parameter for parameter in names if parameter not in frame.columns]
     if missing:
         raise ValueError(f"DataFrame is missing parameters: {missing}")
     if "species" not in frame.columns:
@@ -37,7 +50,7 @@ def build_features(frame: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     dummies = dummies.reindex(columns=SPECIES_COLUMNS, fill_value=0).astype(float)
 
     features = pd.concat(
-        [frame[list(PARAMETERS)].astype(float).reset_index(drop=True),
+        [frame[list(names)].astype(float).reset_index(drop=True),
          dummies.reset_index(drop=True)],
         axis=1,
     )
@@ -48,6 +61,7 @@ def prepare_data(
     frame: pd.DataFrame,
     seed: int = SEED,
     test_size: float = 0.2,
+    parameters=None,
 ) -> dict:
     """Clean, split and scale ``frame``; return everything a trainer needs."""
     if "label" not in frame.columns:
@@ -55,7 +69,7 @@ def prepare_data(
 
     cleaned = frame.drop_duplicates().reset_index(drop=True)
 
-    features, feature_columns = build_features(cleaned)
+    features, feature_columns = build_features(cleaned, parameters=parameters)
     labels = cleaned["label"].astype(str).reset_index(drop=True)
 
     encoder = LabelEncoder()

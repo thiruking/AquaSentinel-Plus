@@ -101,6 +101,42 @@ REAL_COLUMN_MAPPING = {
 REAL_DEFAULT_SPECIES = "shrimp"
 
 
+def resolve_parameters(parameters=None) -> tuple[str, ...]:
+    """Return the parameter subset to use, validating every name.
+
+    ``None`` means all seven parameters, which is the default everywhere.
+    External datasets rarely carry all seven, so callers may state an explicit
+    subset. Nothing is inferred and no missing parameter is imputed; the caller
+    must name what it actually has.
+    """
+    if parameters is None:
+        return tuple(PARAMETERS)
+    subset = tuple(parameters)
+    if not subset:
+        raise ValueError("parameters must contain at least one parameter")
+    unknown = [name for name in subset if name not in PARAMETER_WEIGHTS]
+    if unknown:
+        raise ValueError(f"Unknown parameters: {unknown}")
+    duplicates = sorted({name for name in subset if subset.count(name) > 1})
+    if duplicates:
+        raise ValueError(f"Duplicate parameters: {duplicates}")
+    return subset
+
+
+def parameter_weights(parameters=None) -> dict[str, float]:
+    """Return weights for the given subset, rescaled to sum to 1.0.
+
+    The full default set is returned unchanged (bit-for-bit), so scoring all
+    seven parameters behaves exactly as before. A strict subset is renormalised
+    so the Pollution Index keeps its 0-100 meaning.
+    """
+    names = resolve_parameters(parameters)
+    if names == tuple(PARAMETERS):
+        return {name: PARAMETER_WEIGHTS[name] for name in names}
+    total = sum(PARAMETER_WEIGHTS[name] for name in names)
+    return {name: PARAMETER_WEIGHTS[name] / total for name in names}
+
+
 def list_species() -> list[dict[str, str]]:
     """Return ``[{"id": ..., "label": ...}]`` in a stable order."""
     return [

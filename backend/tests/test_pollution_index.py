@@ -103,3 +103,59 @@ def test_missing_parameter_raises():
     del reading["nitrate"]
     with pytest.raises(KeyError):
         calculate_pollution_index(reading, "shrimp")
+
+
+# --- parameter-subset support (external datasets missing some parameters) ---
+
+
+def test_explicit_full_parameter_list_matches_the_default():
+    reading = _extreme_shrimp()
+    default = calculate_pollution_index(reading, "shrimp")
+    explicit = calculate_pollution_index(
+        reading, "shrimp", parameters=list(reading.keys())
+    )
+    assert explicit["pollution_index"] == default["pollution_index"]
+    assert explicit["band"] == default["band"]
+    assert explicit["contributions"] == default["contributions"]
+
+
+def test_subset_only_scores_the_listed_parameters():
+    reading = _optimal_shrimp()
+    reading["do"] = 4.0
+    result = calculate_pollution_index(reading, "shrimp", parameters=["ph", "do"])
+    assert set(result["contributions"]) == {"ph", "do"}
+    assert result["contributions"]["do"]["deviation_pct"] > 0
+    assert result["contributions"]["ph"]["deviation_pct"] == 0.0
+
+
+def test_subset_renormalises_the_weights_so_the_score_stays_on_scale():
+    reading = _optimal_shrimp()
+    reading["do"] = 4.0
+    full = calculate_pollution_index(reading, "shrimp")
+    subset = calculate_pollution_index(reading, "shrimp", parameters=["ph", "do"])
+    # Dropping five parameters must not shrink the score; the remaining weights
+    # are rescaled to sum to 1.0, so the same deviation counts for more.
+    assert subset["pollution_index"] > full["pollution_index"]
+    assert subset["pollution_index"] <= 100.0
+
+
+def test_subset_rejects_an_empty_parameter_list():
+    with pytest.raises(ValueError):
+        calculate_pollution_index(_optimal_shrimp(), "shrimp", parameters=[])
+
+
+def test_subset_rejects_unknown_parameter_names():
+    with pytest.raises(ValueError):
+        calculate_pollution_index(_optimal_shrimp(), "shrimp", parameters=["ph", "bod"])
+
+
+def test_subset_rejects_duplicate_parameter_names():
+    with pytest.raises(ValueError):
+        calculate_pollution_index(_optimal_shrimp(), "shrimp", parameters=["ph", "ph"])
+
+
+def test_subset_still_requires_every_listed_parameter():
+    reading = _optimal_shrimp()
+    del reading["salinity"]
+    with pytest.raises(KeyError):
+        calculate_pollution_index(reading, "shrimp", parameters=["ph", "salinity"])

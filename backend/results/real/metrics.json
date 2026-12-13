@@ -1,0 +1,678 @@
+{
+  "provenance": {
+    "kaggle_pondsdata": {
+      "title": "Pondsdata - water quality data for aquaculture",
+      "author": "Arepalli Peda Gopi",
+      "url": "https://www.kaggle.com/datasets/apgopi/pondsdata",
+      "licence": "Unknown (Kaggle reports no licence)",
+      "archive_sha256": "5e7202c4094bc0305224c5fe9de2cf885edaeb1a8915aef3563ef2c80a37edff",
+      "note": "Archive hash measured here; Kaggle publishes no checksum to compare against."
+    },
+    "mendeley_y78ty2g293": {
+      "title": "Aquaculture - Water Quality Dataset, version 2",
+      "authors": "Venkataramana Veeramsetty, Rajeshwarrao Arabelli, T. Bernatin",
+      "doi": "10.17632/y78ty2g293.2",
+      "url": "https://data.mendeley.com/datasets/y78ty2g293",
+      "licence": "CC BY 4.0",
+      "file_sha256": "5f50c56347c6314e1ac9bd3ce27e7edabd9a005eecd02713ad059cb388ece261",
+      "note": "Hash matches the publisher's published sha256_hash for WQD.xlsx."
+    }
+  },
+  "experiments": {
+    "A_kaggle_our_pollution_index": {
+      "experiment": "A_kaggle_our_pollution_index",
+      "species": "carp",
+      "parameters": [
+        "ph",
+        "do",
+        "ammonia",
+        "nitrate",
+        "turbidity",
+        "temperature"
+      ],
+      "rows_available": 49559,
+      "rows_used": 8000,
+      "subsampled": true,
+      "majority_baseline_accuracy_pct": 45.36,
+      "class_distribution": {
+        "Safe": {
+          "count": 3629,
+          "share_pct": 45.36
+        },
+        "Critical": {
+          "count": 2370,
+          "share_pct": 29.62
+        },
+        "Moderate": {
+          "count": 2001,
+          "share_pct": 25.01
+        }
+      },
+      "cleaning_log": [
+        "read 50000 rows",
+        "dropped 4 rows with a non-numeric or missing parameter/label",
+        "dropped 0 duplicate readings",
+        "dropped 247 rows with do outside 0.0-25.0 mg/L",
+        "dropped 190 rows with temperature outside 5.0-45.0 C"
+      ],
+      "seconds": 14.6,
+      "training": {
+        "best_model": "XGBoost",
+        "dataset_size": 8000,
+        "n_train": 6400,
+        "n_test": 1600,
+        "cv_method": "Stratified 5-fold CV macro-F1 on the training split only",
+        "class_labels": [
+          "Critical",
+          "Moderate",
+          "Safe"
+        ],
+        "confusion_matrix": [
+          [
+            461,
+            13,
+            0
+          ],
+          [
+            4,
+            384,
+            12
+          ],
+          [
+            0,
+            10,
+            716
+          ]
+        ],
+        "per_class_metrics": {
+          "Critical": {
+            "precision": 99.14,
+            "recall": 97.26,
+            "f1": 98.19,
+            "support": 474
+          },
+          "Moderate": {
+            "precision": 94.35,
+            "recall": 96.0,
+            "f1": 95.17,
+            "support": 400
+          },
+          "Safe": {
+            "precision": 98.35,
+            "recall": 98.62,
+            "f1": 98.49,
+            "support": 726
+          }
+        },
+        "leaderboard": [
+          {
+            "model": "Random Forest",
+            "accuracy": 96.56,
+            "precision": 96.6,
+            "recall": 96.56,
+            "f1": 96.58,
+            "macro_f1": 96.19,
+            "cv_mean": 94.59,
+            "cv_std": 0.83,
+            "flagged_suspicious": false
+          },
+          {
+            "model": "XGBoost",
+            "accuracy": 97.56,
+            "precision": 97.58,
+            "recall": 97.56,
+            "f1": 97.57,
+            "macro_f1": 97.28,
+            "cv_mean": 96.43,
+            "cv_std": 0.41,
+            "flagged_suspicious": false
+          },
+          {
+            "model": "SVM",
+            "accuracy": 96.0,
+            "precision": 96.16,
+            "recall": 96.0,
+            "f1": 96.05,
+            "macro_f1": 95.54,
+            "cv_mean": 95.09,
+            "cv_std": 0.59,
+            "flagged_suspicious": false
+          },
+          {
+            "model": "KNN",
+            "accuracy": 91.5,
+            "precision": 91.45,
+            "recall": 91.5,
+            "f1": 91.45,
+            "macro_f1": 90.25,
+            "cv_mean": 89.81,
+            "cv_std": 0.84,
+            "flagged_suspicious": false
+          },
+          {
+            "model": "Decision Tree",
+            "accuracy": 94.81,
+            "precision": 94.86,
+            "recall": 94.81,
+            "f1": 94.83,
+            "macro_f1": 94.17,
+            "cv_mean": 92.69,
+            "cv_std": 0.46,
+            "flagged_suspicious": false
+          }
+        ],
+        "seed": 42,
+        "accuracy_guard": 99.5
+      }
+    },
+    "B_kaggle_source_label": {
+      "experiment": "B_kaggle_source_label",
+      "species": "carp",
+      "parameters": [
+        "ph",
+        "do",
+        "ammonia",
+        "nitrate",
+        "turbidity",
+        "temperature"
+      ],
+      "rows_available": 49559,
+      "rows_used": 8000,
+      "subsampled": true,
+      "majority_baseline_accuracy_pct": 33.54,
+      "class_distribution": {
+        "class_0": {
+          "count": 2683,
+          "share_pct": 33.54
+        },
+        "class_1": {
+          "count": 2682,
+          "share_pct": 33.52
+        },
+        "class_2": {
+          "count": 2635,
+          "share_pct": 32.94
+        }
+      },
+      "cleaning_log": [
+        "read 50000 rows",
+        "dropped 4 rows with a non-numeric or missing parameter/label",
+        "dropped 0 duplicate readings",
+        "dropped 247 rows with do outside 0.0-25.0 mg/L",
+        "dropped 190 rows with temperature outside 5.0-45.0 C"
+      ],
+      "seconds": 12.6,
+      "training": {
+        "best_model": "Random Forest",
+        "dataset_size": 8000,
+        "n_train": 6400,
+        "n_test": 1600,
+        "cv_method": "Stratified 5-fold CV macro-F1 on the training split only",
+        "class_labels": [
+          "class_0",
+          "class_1",
+          "class_2"
+        ],
+        "confusion_matrix": [
+          [
+            537,
+            0,
+            0
+          ],
+          [
+            0,
+            536,
+            0
+          ],
+          [
+            0,
+            0,
+            527
+          ]
+        ],
+        "per_class_metrics": {
+          "class_0": {
+            "precision": 100.0,
+            "recall": 100.0,
+            "f1": 100.0,
+            "support": 537
+          },
+          "class_1": {
+            "precision": 100.0,
+            "recall": 100.0,
+            "f1": 100.0,
+            "support": 536
+          },
+          "class_2": {
+            "precision": 100.0,
+            "recall": 100.0,
+            "f1": 100.0,
+            "support": 527
+          }
+        },
+        "leaderboard": [
+          {
+            "model": "Random Forest",
+            "accuracy": 100.0,
+            "precision": 100.0,
+            "recall": 100.0,
+            "f1": 100.0,
+            "macro_f1": 100.0,
+            "cv_mean": 99.98,
+            "cv_std": 0.03,
+            "flagged_suspicious": true
+          },
+          {
+            "model": "XGBoost",
+            "accuracy": 99.81,
+            "precision": 99.81,
+            "recall": 99.81,
+            "f1": 99.81,
+            "macro_f1": 99.81,
+            "cv_mean": 99.58,
+            "cv_std": 0.32,
+            "flagged_suspicious": true
+          },
+          {
+            "model": "SVM",
+            "accuracy": 98.31,
+            "precision": 98.31,
+            "recall": 98.31,
+            "f1": 98.31,
+            "macro_f1": 98.31,
+            "cv_mean": 97.96,
+            "cv_std": 0.32,
+            "flagged_suspicious": false
+          },
+          {
+            "model": "KNN",
+            "accuracy": 92.38,
+            "precision": 92.36,
+            "recall": 92.38,
+            "f1": 92.36,
+            "macro_f1": 92.39,
+            "cv_mean": 91.25,
+            "cv_std": 0.63,
+            "flagged_suspicious": false
+          },
+          {
+            "model": "Decision Tree",
+            "accuracy": 100.0,
+            "precision": 100.0,
+            "recall": 100.0,
+            "f1": 100.0,
+            "macro_f1": 100.0,
+            "cv_mean": 99.98,
+            "cv_std": 0.03,
+            "flagged_suspicious": true
+          }
+        ],
+        "seed": 42,
+        "accuracy_guard": 99.5
+      }
+    },
+    "C_mendeley_source_label": {
+      "experiment": "C_mendeley_source_label",
+      "species": "carp",
+      "parameters": [
+        "ph",
+        "do",
+        "ammonia",
+        "temperature"
+      ],
+      "rows_available": 4074,
+      "rows_used": 4074,
+      "subsampled": false,
+      "majority_baseline_accuracy_pct": 34.36,
+      "class_distribution": {
+        "class_1": {
+          "count": 1400,
+          "share_pct": 34.36
+        },
+        "class_0": {
+          "count": 1400,
+          "share_pct": 34.36
+        },
+        "class_2": {
+          "count": 1274,
+          "share_pct": 31.27
+        }
+      },
+      "cleaning_log": [
+        "read 4300 rows",
+        "dropped 0 rows with a non-numeric or missing parameter/label",
+        "dropped 0 duplicate readings",
+        "dropped 120 rows with ph outside 3.0-11.0 pH units",
+        "dropped 106 rows with temperature outside 5.0-45.0 C"
+      ],
+      "seconds": 8.4,
+      "training": {
+        "best_model": "Random Forest",
+        "dataset_size": 4074,
+        "n_train": 3259,
+        "n_test": 815,
+        "cv_method": "Stratified 5-fold CV macro-F1 on the training split only",
+        "class_labels": [
+          "class_0",
+          "class_1",
+          "class_2"
+        ],
+        "confusion_matrix": [
+          [
+            279,
+            0,
+            1
+          ],
+          [
+            0,
+            280,
+            0
+          ],
+          [
+            30,
+            48,
+            177
+          ]
+        ],
+        "per_class_metrics": {
+          "class_0": {
+            "precision": 90.29,
+            "recall": 99.64,
+            "f1": 94.74,
+            "support": 280
+          },
+          "class_1": {
+            "precision": 85.37,
+            "recall": 100.0,
+            "f1": 92.11,
+            "support": 280
+          },
+          "class_2": {
+            "precision": 99.44,
+            "recall": 69.41,
+            "f1": 81.76,
+            "support": 255
+          }
+        },
+        "leaderboard": [
+          {
+            "model": "Random Forest",
+            "accuracy": 90.31,
+            "precision": 91.46,
+            "recall": 90.31,
+            "f1": 89.77,
+            "macro_f1": 89.53,
+            "cv_mean": 88.62,
+            "cv_std": 1.47,
+            "flagged_suspicious": false
+          },
+          {
+            "model": "XGBoost",
+            "accuracy": 89.94,
+            "precision": 90.9,
+            "recall": 89.94,
+            "f1": 89.41,
+            "macro_f1": 89.17,
+            "cv_mean": 87.34,
+            "cv_std": 1.22,
+            "flagged_suspicious": false
+          },
+          {
+            "model": "SVM",
+            "accuracy": 85.52,
+            "precision": 87.24,
+            "recall": 85.52,
+            "f1": 84.26,
+            "macro_f1": 83.86,
+            "cv_mean": 83.21,
+            "cv_std": 1.94,
+            "flagged_suspicious": false
+          },
+          {
+            "model": "KNN",
+            "accuracy": 83.56,
+            "precision": 86.27,
+            "recall": 83.56,
+            "f1": 81.68,
+            "macro_f1": 81.18,
+            "cv_mean": 80.26,
+            "cv_std": 1.59,
+            "flagged_suspicious": false
+          },
+          {
+            "model": "Decision Tree",
+            "accuracy": 89.2,
+            "precision": 90.78,
+            "recall": 89.2,
+            "f1": 88.5,
+            "macro_f1": 88.23,
+            "cv_mean": 87.85,
+            "cv_std": 1.59,
+            "flagged_suspicious": false
+          }
+        ],
+        "seed": 42,
+        "accuracy_guard": 99.5
+      }
+    }
+  },
+  "label_diagnostic": {
+    "dataset": "Kaggle apgopi/pondsdata, Aquaponds Dataset.csv",
+    "method": "For each parameter: compare the per-class value ranges, threshold at the midpoint between neighbouring classes, re-label every reading, and report agreement with the published class.",
+    "agreement_pct": {
+      "ph": {
+        "class_ranges": {
+          "0": [
+            4.5003,
+            9.0068
+          ],
+          "1": [
+            4.502,
+            8.9999
+          ],
+          "2": [
+            4.5001,
+            8.9999
+          ]
+        },
+        "thresholds": [
+          6.7544,
+          6.75
+        ],
+        "classes_separable": false,
+        "agreement_pct": 39.76
+      },
+      "do": {
+        "class_ranges": {
+          "0": [
+            0.0,
+            7.2285
+          ],
+          "1": [
+            7.2314,
+            12.8256
+          ],
+          "2": [
+            12.8262,
+            24.9979
+          ]
+        },
+        "thresholds": [
+          7.2299,
+          12.8259
+        ],
+        "classes_separable": true,
+        "agreement_pct": 100.0
+      },
+      "ammonia": {
+        "class_ranges": {
+          "2": [
+            0.015,
+            0.15
+          ],
+          "1": [
+            0.001,
+            0.2942
+          ],
+          "0": [
+            0.001,
+            1.872
+          ]
+        },
+        "thresholds": [
+          0.0755,
+          0.1476
+        ],
+        "classes_separable": false,
+        "agreement_pct": 41.83
+      },
+      "nitrate": {
+        "class_ranges": {
+          "1": [
+            0.0,
+            149.9656
+          ],
+          "0": [
+            0.0,
+            153.3952
+          ],
+          "2": [
+            1.001,
+            149.9548
+          ]
+        },
+        "thresholds": [
+          74.9828,
+          77.1981
+        ],
+        "classes_separable": false,
+        "agreement_pct": 37.03
+      },
+      "turbidity": {
+        "class_ranges": {
+          "1": [
+            10.2,
+            80.5035
+          ],
+          "2": [
+            15.0064,
+            60.4909
+          ],
+          "0": [
+            10.2,
+            81.5474
+          ]
+        },
+        "thresholds": [
+          47.755,
+          35.3455
+        ],
+        "classes_separable": false,
+        "agreement_pct": 36.07
+      },
+      "temperature": {
+        "class_ranges": {
+          "1": [
+            14.5069,
+            44.999
+          ],
+          "2": [
+            14.5004,
+            44.9915
+          ],
+          "0": [
+            14.5084,
+            45.0
+          ]
+        },
+        "thresholds": [
+          29.7497,
+          29.7499
+        ],
+        "classes_separable": false,
+        "agreement_pct": 40.81
+      }
+    }
+  },
+  "anomaly": {
+    "experiment": "D",
+    "description": "Isolation Forest per station, contamination 0.05, six parameters, no labels",
+    "parameters": [
+      "ph",
+      "do",
+      "ammonia",
+      "nitrate",
+      "turbidity",
+      "temperature"
+    ],
+    "rows_used": 74739,
+    "cleaning_log": [
+      "read 74796 rows",
+      "dropped 57 rows with a missing parameter"
+    ],
+    "per_station": {
+      "Station2": {
+        "rows": 25491,
+        "anomaly_rate_pct": 5.0,
+        "band_vs_anomaly": {
+          "Critical": {
+            "False": 3531,
+            "True": 783
+          },
+          "Moderate": {
+            "False": 6018,
+            "True": 476
+          },
+          "Safe": {
+            "False": 14667,
+            "True": 16
+          }
+        }
+      },
+      "Station3": {
+        "rows": 25458,
+        "anomaly_rate_pct": 5.0,
+        "band_vs_anomaly": {
+          "Critical": {
+            "False": 12993,
+            "True": 1221
+          },
+          "Moderate": {
+            "False": 6147,
+            "True": 39
+          },
+          "Safe": {
+            "False": 5045,
+            "True": 13
+          }
+        }
+      },
+      "station1": {
+        "rows": 23790,
+        "anomaly_rate_pct": 5.0,
+        "band_vs_anomaly": {
+          "Critical": {
+            "False": 3293,
+            "True": 709
+          },
+          "Moderate": {
+            "False": 5545,
+            "True": 473
+          },
+          "Safe": {
+            "False": 13762,
+            "True": 8
+          }
+        }
+      }
+    },
+    "seconds": 3.3
+  },
+  "total_seconds": 41.4,
+  "settings": {
+    "max_rows": 8000,
+    "cv_folds": 5,
+    "seed": 42,
+    "protocol": "Stratified 5-fold CV macro-F1 on the training split only; hold-out test evaluated once."
+  }
+}

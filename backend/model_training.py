@@ -93,12 +93,22 @@ def train_and_evaluate(
     seed: int = SEED,
     cv_folds: int = 5,
     verbose: bool = False,
+    parameters=None,
+    save_artifacts: bool = True,
 ) -> dict:
-    """Train all models, select by CV macro-F1, evaluate once, save artifacts."""
+    """Train all models, select by CV macro-F1, evaluate once, save artifacts.
+
+    ``parameters`` defaults to all seven. The external-data study passes an
+    explicit subset for datasets that do not carry every parameter; weights and
+    features are then restricted to that subset.
+
+    ``save_artifacts=False`` skips the ``models/`` pickles. The study uses it so a
+    research run can never overwrite the model the API serves.
+    """
     if frame is None:
         frame = load_for_training("synthetic", seed=seed)
 
-    prepared = prepare_data(frame, seed=seed)
+    prepared = prepare_data(frame, seed=seed, parameters=parameters)
     x_train_raw = prepared["X_train_unscaled"]
     x_train = prepared["X_train"]
     x_test = prepared["X_test"]
@@ -187,11 +197,12 @@ def train_and_evaluate(
     }
 
     output = Path(output_dir)
-    output.mkdir(parents=True, exist_ok=True)
-    joblib.dump(best_model, output / "best_model.pkl")
-    joblib.dump(prepared["scaler"], output / "scaler.pkl")
-    joblib.dump(encoder, output / "label_encoder.pkl")
-    joblib.dump(prepared["feature_columns"], output / "feature_columns.pkl")
+    if save_artifacts:
+        output.mkdir(parents=True, exist_ok=True)
+        joblib.dump(best_model, output / "best_model.pkl")
+        joblib.dump(prepared["scaler"], output / "scaler.pkl")
+        joblib.dump(encoder, output / "label_encoder.pkl")
+        joblib.dump(prepared["feature_columns"], output / "feature_columns.pkl")
 
     result = {
         "best_model": best_name,
@@ -207,9 +218,10 @@ def train_and_evaluate(
         "accuracy_guard": ACCURACY_GUARD,
     }
 
-    (output / "leaderboard.json").write_text(
-        json.dumps(result, indent=2) + "\n", encoding="utf-8"
-    )
+    if save_artifacts:
+        (output / "leaderboard.json").write_text(
+            json.dumps(result, indent=2) + "\n", encoding="utf-8"
+        )
     return result
 
 
