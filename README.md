@@ -108,8 +108,11 @@ docs/JUDGE_ONE_PAGER.md printable one-page summary (problem, method, results, li
 docs/PAPER_CLAIMS.md    every number the paper may quote, with its source file
 docs/RUN_REPORT.md      recorded end-to-end browser run, with the downloaded CSV in docs/samples/
 docs/SECURITY.md        security model, demo-grade limits, deployment checklist
+docs/POND_DATA_COLLECTION.md  how to measure a real pond (14 days, dawn + dusk) and what to claim
 docs/assets/            dashboard screenshots used by this README
-scripts/                frontend checks and live API smoke test
+scripts/                frontend checks, live API smoke test, pond-data checker, OGD fetcher,
+                        Word-deliverable section inserter
+backend/data/templates/ pond_readings_template.csv (raw data under backend/data/raw/ is git-ignored)
 backend/results/        committed evaluation output: metrics.json, summary.md, 300-dpi figures
 .github/workflows/ci.yml  tests + frontend checks on every push and pull request
 CITATION.cff, .zenodo.json  citation metadata for the paper and a DOI deposit
@@ -237,6 +240,30 @@ CC BY 4.0; the Kaggle archive publishes no licence) and `backend/data/raw/` is g
 Reproduce with `python experiments/real_data_study.py` (four experiments, writes
 `backend/results/real/`) or `python evaluate.py --source real ...` (the standard report path, whose
 external run is committed at `backend/results/real_eval/`).
+
+### Collecting your own pond readings
+
+The only route to a field claim is to measure a pond. `docs/POND_DATA_COLLECTION.md` is the
+procedure (twice a day at dawn and dusk, 14 days, one species, same spot); the template is
+`backend/data/templates/pond_readings_template.csv`.
+
+```bash
+cd backend
+python ../scripts/check_pond_data.py data/raw/my_pond.csv   # 0 usable, 1 fix rows, 2 unreadable
+python evaluate.py --source real --path data/raw/my_pond.csv \
+    --parameters ph,do,ammonia,nitrate,turbidity,temperature,salinity
+```
+
+The checker reads the raw CSV before the loader clips anything, so a pH of 20 or an ammonia of -1
+is reported as a unit error instead of being quietly clamped into a valid-looking row.
+
+`scripts/fetch_water_data.py` pulls a government surface-water table from `data.gov.in` when
+`DATA_GOV_IN_API_KEY` is set (registration is free). Such tables are station chemistry, usually
+without salinity and never with an aquaculture label, so they suit the unlabelled anomaly path,
+not a pond result. Without a key the script exits 2 and writes nothing.
+
+The audit can be spliced into the Word deliverables with `scripts/add_paper_section.py`, which
+builds the section from `results/*/metrics.json` so the documents cannot drift from the code.
 
 ## Known limitations
 

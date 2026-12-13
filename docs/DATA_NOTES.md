@@ -222,6 +222,33 @@ The report says this in its own "What these numbers do not prove" section, and i
 "Label-noise ceiling" section prints "Not applicable to this run" instead of borrowing the
 synthetic 6% figure, which would describe data the models never saw.
 
+### 5.2 Getting these numbers into the paper and the report
+
+`scripts/add_paper_section.py` inserts the audit as a new subsection into the Word deliverables.
+It does not add a Word dependency: a `.docx` is a zip of XML parts, so the section (heading, five
+paragraphs, one table) is built as WordprocessingML and spliced into `word/document.xml` before an
+existing marker heading.
+
+```bash
+python scripts/add_paper_section.py --target paper --dry-run      # print, write nothing
+python scripts/add_paper_section.py --target paper \
+    --docx AquaSentinel_Plus_IEEE_Conference_Paper_Review2.docx \
+    --out  AquaSentinel_Plus_IEEE_Conference_Paper_Review2_with_external_data.docx
+python scripts/add_paper_section.py --target report \
+    --docx AquaSentinel_Plus_Miniproject_Review2_Report.docx \
+    --out  AquaSentinel_Plus_Miniproject_Review2_Report_with_external_data.docx
+```
+
+Every number in the inserted text is read from `results/real/metrics.json`,
+`results/real_eval/metrics.json` and `results/metrics.json`; a missing key raises with the full
+path instead of printing a default. That is what makes the rule "no metric that the code did not
+produce" mechanically true for the documents rather than a promise. The original `.docx` is never
+overwritten (`--out` must differ), the splice is refused if the subsection is already present, and
+the result is re-parsed before it is written.
+
+After opening the output, refresh the table of contents (Ctrl+A, F9) — a subsection was added and
+the field still holds the old page numbers.
+
 ## 6. Reproducing the numbers
 
 ```bash
@@ -237,7 +264,62 @@ python evaluate.py
 python evaluate.py --seeds 42 --no-figures
 ```
 
-## 7. What is stored at runtime
+## 7. Collecting pond data, and the two helper scripts
+
+The audit in section 4 leaves exactly one path to a field claim: measure a pond. Two scripts
+support that, and neither adds a dependency.
+
+### 7.1 `scripts/check_pond_data.py` -- pre-flight check for a hand-filled CSV
+
+`load_real_dataset` fails late and only reports one problem at a time. A student who has just
+spent two weeks measuring a pond wants to know *before* training whether the file is usable.
+
+```bash
+cd backend
+python ../scripts/check_pond_data.py data/raw/my_pond.csv
+python ../scripts/check_pond_data.py data/raw/my_pond.csv --json   # machine-readable
+```
+
+It reads the **raw** CSV first, before the loader's cleaning, and reports:
+
+- row count, date span, and the column mapping it resolved (so `pH\``, `DO(mg/L)` and
+  `Ammonia (mg L-1 )` are visibly accounted for);
+- per pond: readings, mean Pollution Index, band counts, and how many drift warnings fire;
+- problems: template rows left in, unreadable timestamps, unknown species, a parameter column
+  that is simply absent;
+- values outside **physical** limits (pH 20, DO 50, ammonia -1). Those are checked on the raw
+  data on purpose: `load_real_dataset` clips pH to 0-14 and negatives to 0, which would otherwise
+  hide a unit error behind a valid-looking row.
+
+The drift check is only run when the file supplies all seven parameters, because `analyze_trend`
+evaluates all seven; a subset file gets a warning saying so rather than a padded history.
+
+Exit codes: `0` usable, `1` fix the listed rows, `2` unreadable. `docs/POND_DATA_COLLECTION.md` is
+the collection procedure itself, and `backend/data/templates/pond_readings_template.csv` is the
+template. `backend/data/raw/` stays git-ignored, so field data never lands in the repository.
+
+### 7.2 `scripts/fetch_water_data.py` -- an OGD table, when a key exists
+
+```bash
+cd backend
+python ../scripts/fetch_water_data.py --probe            # is a key configured?
+python ../scripts/fetch_water_data.py \
+    --dataset-url https://www.data.gov.in/resource/... \
+    --out data/raw/gov_surface_water.csv --max-rows 5000
+```
+
+Requires a free `data.gov.in` key in `DATA_GOV_IN_API_KEY`. The probe never echoes the key, only
+its length. Without a key the script exits 2 with the registration steps and writes nothing.
+
+What it can honestly be used for: government surface-water resources carry station readings,
+usually no salinity, and never an aquaculture label. So the products are an unlabelled series for
+the anomaly detector (the approach of experiment D) or extra feature distribution for
+`evaluate.py --source real` -- not a pond result and not a field-accuracy claim. The script
+reports which of the seven parameters the table actually supplies, refuses to impute the rest,
+and exits 1 without writing a file if nothing maps. That last case is not hypothetical: many OGD
+resources are administrative tables with no water chemistry at all.
+
+## 8. What is stored at runtime
 
 `backend/main.py` keeps ponds, history and alerts **in memory**. A restart reseeds 12 demo
 readings per pond. No database, no files written, no personal data collected. The single demo user

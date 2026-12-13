@@ -48,6 +48,38 @@
           "share_pct": 25.01
         }
       },
+      "value_ranges": {
+        "ph": {
+          "min": 4.5001,
+          "median": 6.4059,
+          "max": 9.0068
+        },
+        "do": {
+          "min": 0.0,
+          "median": 9.0473,
+          "max": 24.9979
+        },
+        "ammonia": {
+          "min": 0.001,
+          "median": 0.0444,
+          "max": 1.872
+        },
+        "nitrate": {
+          "min": 0.0,
+          "median": 27.4,
+          "max": 153.3952
+        },
+        "turbidity": {
+          "min": 10.2,
+          "median": 30.0847,
+          "max": 81.5474
+        },
+        "temperature": {
+          "min": 14.5004,
+          "median": 26.7472,
+          "max": 45.0
+        }
+      },
       "cleaning_log": [
         "read 50000 rows",
         "dropped 4 rows with a non-numeric or missing parameter/label",
@@ -55,7 +87,7 @@
         "dropped 247 rows with do outside 0.0-25.0 mg/L",
         "dropped 190 rows with temperature outside 5.0-45.0 C"
       ],
-      "seconds": 14.6,
+      "seconds": 12.9,
       "training": {
         "best_model": "XGBoost",
         "dataset_size": 8000,
@@ -194,6 +226,38 @@
           "share_pct": 32.94
         }
       },
+      "value_ranges": {
+        "ph": {
+          "min": 4.5001,
+          "median": 6.4059,
+          "max": 9.0068
+        },
+        "do": {
+          "min": 0.0,
+          "median": 9.0473,
+          "max": 24.9979
+        },
+        "ammonia": {
+          "min": 0.001,
+          "median": 0.0444,
+          "max": 1.872
+        },
+        "nitrate": {
+          "min": 0.0,
+          "median": 27.4,
+          "max": 153.3952
+        },
+        "turbidity": {
+          "min": 10.2,
+          "median": 30.0847,
+          "max": 81.5474
+        },
+        "temperature": {
+          "min": 14.5004,
+          "median": 26.7472,
+          "max": 45.0
+        }
+      },
       "cleaning_log": [
         "read 50000 rows",
         "dropped 4 rows with a non-numeric or missing parameter/label",
@@ -201,7 +265,7 @@
         "dropped 247 rows with do outside 0.0-25.0 mg/L",
         "dropped 190 rows with temperature outside 5.0-45.0 C"
       ],
-      "seconds": 12.6,
+      "seconds": 11.0,
       "training": {
         "best_model": "Random Forest",
         "dataset_size": 8000,
@@ -338,6 +402,28 @@
           "share_pct": 31.27
         }
       },
+      "value_ranges": {
+        "ph": {
+          "min": 3.0852,
+          "median": 7.7449,
+          "max": 10.954
+        },
+        "do": {
+          "min": 0.1339,
+          "median": 4.9995,
+          "max": 14.9701
+        },
+        "ammonia": {
+          "min": 0.0,
+          "median": 0.0257,
+          "max": 0.9993
+        },
+        "temperature": {
+          "min": 5.5086,
+          "median": 25.0105,
+          "max": 34.9921
+        }
+      },
       "cleaning_log": [
         "read 4300 rows",
         "dropped 0 rows with a non-numeric or missing parameter/label",
@@ -345,7 +431,7 @@
         "dropped 120 rows with ph outside 3.0-11.0 pH units",
         "dropped 106 rows with temperature outside 5.0-45.0 C"
       ],
-      "seconds": 8.4,
+      "seconds": 7.3,
       "training": {
         "best_model": "Random Forest",
         "dataset_size": 4074,
@@ -666,9 +752,9 @@
         }
       }
     },
-    "seconds": 3.3
+    "seconds": 3.0
   },
-  "total_seconds": 41.4,
+  "total_seconds": 36.7,
   "settings": {
     "max_rows": 8000,
     "cv_folds": 5,

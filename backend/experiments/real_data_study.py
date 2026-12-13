@@ -299,6 +299,16 @@ def run_supervised(
         "subsampled": bool(len(sampled) != len(frame)),
         "majority_baseline_accuracy_pct": majority_baseline(sampled),
         "class_distribution": class_distribution(sampled),
+        # Recorded on the full cleaned frame, before any subsampling, so a paper
+        # can quote an observed range without retyping a number.
+        "value_ranges": {
+            parameter: {
+                "min": round(float(frame[parameter].min()), 4),
+                "median": round(float(frame[parameter].median()), 4),
+                "max": round(float(frame[parameter].max()), 4),
+            }
+            for parameter in parameters
+        },
         "cleaning_log": log,
         "seconds": elapsed,
         "training": trained,

@@ -1,0 +1,3 @@
+timestamp,pond_id,species,ph,do,ammonia,nitrate,turbidity,temperature,salinity,note
+2026-12-14T06:30:00,pond_1,carp,7.8,6.2,0.03,9.0,33.0,28.5,1.2,example row - delete this line
+2026-12-14T17:30:00,pond_1,carp,7.9,5.8,0.05,10.5,35.0,30.1,1.2,example row - delete this line
