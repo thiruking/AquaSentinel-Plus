@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-13T12:17:33+00:00",
+  "generated_at": "2026-12-13T12:22:29+00:00",
   "python": "3.10.11",
   "source": "real",
   "path": "data/raw/WQD.csv",
@@ -319,5 +319,8 @@
       ]
     }
   ],
-  "figures": []
+  "figures": [
+    "fig_confusion_matrix.png",
+    "fig_leaderboard.png"
+  ]
 }

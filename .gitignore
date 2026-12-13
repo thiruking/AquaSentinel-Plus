@@ -33,6 +33,7 @@ backend/results/real/*
 backend/results/real_eval/*
 !backend/results/real_eval/summary.md
 !backend/results/real_eval/metrics.json
+!backend/results/real_eval/fig_*.png
 
 # Local secrets (the assistant key lives here, never in git)
 .env
