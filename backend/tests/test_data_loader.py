@@ -84,3 +84,63 @@ def test_species_column_is_validated(tmp_path):
     frame.to_csv(path, index=False)
     with pytest.raises(ValueError, match="Unknown species"):
         load_real_dataset(path)
+
+
+def test_headers_with_units_and_symbols_are_matched(tmp_path):
+    """Real files say ``AMMONIA(mg/l)`` and ``pH```, not ``ammonia`` and ``ph``."""
+    path = tmp_path / "external.csv"
+    pd.DataFrame(
+        {
+            "TEMP": [28.0, 30.0],
+            "DO(mg/L)": [6.0, 4.5],
+            "pH`": [7.8, 8.4],
+            "Ammonia (mg L-1 )": [0.02, 0.6],
+        }
+    ).to_csv(path, index=False)
+
+    frame = load_real_dataset(
+        path,
+        parameters=("ph", "do", "ammonia", "temperature"),
+    )
+    assert list(frame.attrs["parameters"]) == ["ph", "do", "ammonia", "temperature"]
+    assert frame.loc[0, "ph"] == 7.8
+    assert frame.loc[0, "do"] == 6.0
+    assert frame.loc[1, "ammonia"] == 0.6
+    assert any("column mapping" in line for line in frame.attrs["cleaning_log"])
+
+
+def test_parameter_subset_must_actually_exist(tmp_path):
+    """A listed parameter cannot be quietly skipped: that would fabricate data."""
+    path = tmp_path / "no_salinity.csv"
+    pd.DataFrame({"ph": [7.8], "DO": [6.0], "Ammonia": [0.02], "Temperature": [28.0]}).to_csv(
+        path, index=False
+    )
+    with pytest.raises(ValueError, match="missing required parameter columns"):
+        load_real_dataset(
+            path,
+            parameters=("ph", "do", "ammonia", "temperature", "salinity"),
+        )
+
+
+def test_unknown_parameter_name_is_rejected(tmp_path):
+    path = _write_csv(tmp_path, [_row()])
+    with pytest.raises(ValueError, match="Unknown parameter"):
+        load_real_dataset(path, parameters=("ph", "phtoo"))
+
+
+def test_subset_scoring_renormalises_the_weights(tmp_path):
+    """Four parameters must still produce a Pollution Index in 0-100."""
+    path = tmp_path / "partial.csv"
+    pd.DataFrame(
+        {
+            "ph": [7.8, 9.5],
+            "DO": [6.0, 1.0],
+            "Ammonia": [0.02, 1.0],
+            "Temperature": [28.0, 40.0],
+        }
+    ).to_csv(path, index=False)
+
+    frame = load_real_dataset(path, parameters=("ph", "do", "ammonia", "temperature"))
+    assert frame["pollution_index"].between(0.0, 100.0).all()
+    # The degraded reading must score worse than the healthy one.
+    assert frame.loc[1, "pollution_index"] > frame.loc[0, "pollution_index"]

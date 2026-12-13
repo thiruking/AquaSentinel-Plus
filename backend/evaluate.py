@@ -7,6 +7,9 @@ Run from ``backend/``::
     python evaluate.py                        # synthetic data, 3 seeds
     python evaluate.py --seeds 1 --no-figures # fast smoke run
     python evaluate.py --source real --path data/raw/ponds.csv
+    python evaluate.py --source real --path data/raw/ponds.csv \
+        --parameters ph,do,ammonia,nitrate,turbidity,temperature \
+        --output results/real_eval
 
 What it does:
 1. loads the dataset through :func:`data_loader.load_dataset`,
@@ -112,14 +115,43 @@ def _noise_ceiling(distribution: dict, label_noise: float, clean: dict | None = 
     return ceiling
 
 
-def _measure(source: str, path: str | None, seed: int, label_noise: float) -> tuple[dict, dict | None]:
+def _measure(
+    source: str,
+    path: str | None,
+    seed: int,
+    label_noise: float,
+    parameters=None,
+) -> tuple[dict, dict | None]:
     """Return the observed class distribution and, for synthetic data, the clean one."""
-    observed_frame = load_dataset(source=source, path=path, seed=seed, label_noise=label_noise)
+    if source == "synthetic":
+        observed_frame = load_dataset(source=source, path=path, seed=seed, label_noise=label_noise)
+    else:
+        observed_frame = load_dataset(source=source, path=path, parameters=parameters)
     observed = _class_distribution(observed_frame)
     if source != "synthetic":
         return observed, None
     clean_frame = load_dataset(source=source, path=path, seed=seed, label_noise=0.0)
     return observed, _class_distribution(clean_frame)
+
+
+def _external_data_ceiling(distribution: dict) -> dict:
+    """Stand-in for the noise ceiling when the source carries no synthetic noise.
+
+    External files are not generated with a known flip rate, so there is no
+    numerical bound to compute. Saying that plainly is better than reusing the
+    synthetic 6% figure, which would describe data the models never saw.
+    """
+    return {
+        "label_noise": 0.0,
+        "max_reachable_recall_pct": None,
+        "note": (
+            "External data: no synthetic label noise was added, so the generator ceiling does "
+            "not apply. Read the per-class table instead. A public dataset can still contain "
+            "leaky labels - see docs/DATA_NOTES.md section 4.2 for the Kaggle dataset whose "
+            "label is a single dissolved-oxygen threshold."
+        ),
+        "class_shares_pct": distribution["shares_pct"],
+    }
 
 
 def _aggregate(runs: list[dict]) -> dict:
@@ -285,14 +317,28 @@ def _summary_markdown(report: dict) -> str:
         *[str(row) for row in best["confusion_matrix"]],
         "```",
         "",
-        "## Label-noise ceiling",
-        "",
-        f"Label noise: {report['ceiling']['label_noise']}. "
-        f"Generous bound on any class: **{report['ceiling']['max_reachable_recall_pct']}%**. "
-        f"{report['ceiling']['note']}",
-        "",
     ]
-    per_class_max = report["ceiling"].get("per_class_max_recall_pct")
+
+    ceiling = report["ceiling"]
+    if ceiling.get("max_reachable_recall_pct") is None:
+        lines += [
+            "",
+            "## Label-noise ceiling",
+            "",
+            "Not applicable to this run. " + ceiling["note"],
+            "",
+        ]
+    else:
+        lines += [
+            "",
+            "## Label-noise ceiling",
+            "",
+            f"Label noise: {ceiling['label_noise']}. "
+            f"Generous bound on any class: **{ceiling['max_reachable_recall_pct']}%**. "
+            f"{ceiling['note']}",
+            "",
+        ]
+    per_class_max = ceiling.get("per_class_max_recall_pct")
     if per_class_max:
         spurious = report["ceiling"].get("spurious_label_share_pct", {})
         lines += [
@@ -303,16 +349,39 @@ def _summary_markdown(report: dict) -> str:
             lines.append(f"| {label} | {value} | {spurious.get(label, 0.0)} |")
         lines.append("")
 
-    lines += [
-        "",
-        "## What these numbers do not prove",
-        "",
-        "The labels are derived from the same species ranges used to build the features, "
-        "so the classifiers largely relearn the Pollution Index rule plus noise. "
-        "This is internal consistency, not field validation: no real pond dataset was used "
-        f"(source: `{report['source']}`).",
-        "",
-    ]
+    if report["source"] == "synthetic":
+        lines += [
+            "",
+            "## What these numbers do not prove",
+            "",
+            "The labels are derived from the same species ranges used to build the features, "
+            "so the classifiers largely relearn the Pollution Index rule plus noise. "
+            "This is internal consistency, not field validation: no real pond dataset was used "
+            f"(source: `{report['source']}`).",
+            "",
+        ]
+    else:
+        scored = report.get("parameters")
+        scored_text = (
+            f"`{', '.join(scored)}`" if scored else "all seven parameters"
+        )
+        lines += [
+            "",
+            "## What these numbers do not prove",
+            "",
+            f"Source: `{report.get('path') or 'external file'}` - an external dataset, not a "
+            f"survey of this project's ponds. Scoring {scored_text}.",
+            "",
+            "The labels are still produced by the species ranges in `species_config`, applied to "
+            "external feature values. The classifiers therefore relearn the same rule; what "
+            "changed is that the features now come from outside this repository. That is stronger "
+            "than a purely synthetic run, and it is still **not** field validation.",
+            "",
+            "Read `docs/DATA_NOTES.md` before quoting any number: the public datasets available "
+            "to this project are threshold-derived or carry leaky labels, and one of them labels "
+            "readings by a dissolved-oxygen threshold alone.",
+            "",
+        ]
     return "\n".join(lines)
 
 
@@ -324,6 +393,7 @@ def run_evaluation(
     model_dir: str | Path | None = None,
     figures: bool = True,
     verbose: bool = True,
+    parameters=None,
 ) -> dict:
     """Train over several seeds and write the evaluation artifacts.
 
@@ -336,17 +406,25 @@ def run_evaluation(
     output.mkdir(parents=True, exist_ok=True)
 
     runs: list[dict] = []
-    frame = None
     scratch = tempfile.TemporaryDirectory() if model_dir is None else None
     target = Path(scratch.name) if scratch else Path(model_dir)
+    # An external file does not change with the seed, so read it once.
+    external_frame = None
+    if source != "synthetic":
+        external_frame = load_dataset(source=source, path=path, parameters=parameters)
     try:
         for seed in seeds:
-            frame = load_dataset(source=source, path=path, seed=seed)
+            frame = (
+                external_frame
+                if external_frame is not None
+                else load_dataset(source=source, path=path, seed=seed)
+            )
             run = train_and_evaluate(
                 frame,
                 output_dir=target,
                 seed=seed,
                 verbose=verbose,
+                parameters=parameters,
             )
             runs.append(run)
     finally:
@@ -355,13 +433,20 @@ def run_evaluation(
 
     # Same seed as ``best_run`` so the ceiling describes the split whose
     # per-class metrics are printed below it.
-    distribution, clean = _measure(source, path, seeds[0], LABEL_NOISE)
+    distribution, clean = _measure(source, path, seeds[0], LABEL_NOISE, parameters=parameters)
+    ceiling = (
+        _noise_ceiling(distribution, LABEL_NOISE, clean)
+        if source == "synthetic"
+        else _external_data_ceiling(distribution)
+    )
 
     best_run = runs[0]
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "python": platform.python_version(),
         "source": source,
+        "path": str(path) if path else None,
+        "parameters": list(parameters) if parameters is not None else None,
         "dataset_size": best_run["dataset_size"],
         "n_train": best_run["n_train"],
         "n_test": best_run["n_test"],
@@ -369,7 +454,7 @@ def run_evaluation(
         "cv_method": best_run["cv_method"],
         "accuracy_guard": ACCURACY_GUARD,
         "class_distribution": distribution,
-        "ceiling": _noise_ceiling(distribution, LABEL_NOISE, clean),
+        "ceiling": ceiling,
         "aggregated": _aggregate(runs),
         "best": {
             "model": best_run["best_model"],
@@ -403,6 +488,7 @@ def refresh_ceiling(
     path: str | None = None,
     seed: int = SEED,
     output_dir: str | Path = "results",
+    parameters=None,
 ) -> dict:
     """Recompute the class distribution and noise ceiling in an existing report.
 
@@ -415,9 +501,13 @@ def refresh_ceiling(
         raise FileNotFoundError(f"No report at {metrics_path}; run evaluate.py first")
 
     report = json.loads(metrics_path.read_text(encoding="utf-8"))
-    distribution, clean = _measure(source, path, seed, LABEL_NOISE)
+    distribution, clean = _measure(source, path, seed, LABEL_NOISE, parameters=parameters)
     report["class_distribution"] = distribution
-    report["ceiling"] = _noise_ceiling(distribution, LABEL_NOISE, clean)
+    report["ceiling"] = (
+        _noise_ceiling(distribution, LABEL_NOISE, clean)
+        if source == "synthetic"
+        else _external_data_ceiling(distribution)
+    )
     report["ceiling_refreshed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     report["ceiling_seed"] = seed
 
@@ -430,6 +520,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="AquaSentinel+ evaluation report")
     parser.add_argument("--source", default="synthetic", choices=["synthetic", "real"])
     parser.add_argument("--path", default=None, help="CSV path when --source real")
+    parser.add_argument(
+        "--parameters",
+        default=None,
+        help="comma-separated parameter subset for --source real, e.g. "
+        "ph,do,ammonia,nitrate,turbidity,temperature (default: all seven)",
+    )
     parser.add_argument("--seeds", default=f"{SEED},{SEED + 1},{SEED + 2}")
     parser.add_argument("--output", default=str(RESULTS_DIR))
     parser.add_argument(
@@ -447,6 +543,16 @@ def main() -> None:
     args = parser.parse_args()
 
     seeds = tuple(int(item) for item in args.seeds.split(",") if item.strip())
+    parameters = None
+    if args.parameters:
+        parameters = tuple(item.strip() for item in args.parameters.split(",") if item.strip())
+    elif args.source == "synthetic":
+        parameters = None
+
+    if args.parameters and args.source == "synthetic":
+        raise SystemExit(
+            "--parameters only applies to --source real; synthetic data always carries all seven"
+        )
 
     if args.ceiling_only:
         report = refresh_ceiling(
@@ -454,6 +560,7 @@ def main() -> None:
             path=args.path,
             seed=seeds[0],
             output_dir=args.output,
+            parameters=parameters,
         )
         print(f"Refreshed class distribution and ceiling in {Path(args.output) / 'metrics.json'}")
         print(json.dumps(report["ceiling"], indent=2))
@@ -466,6 +573,7 @@ def main() -> None:
         output_dir=args.output,
         model_dir=args.models,
         figures=not args.no_figures,
+        parameters=parameters,
     )
 
     print(f"\nWrote {Path(args.output) / 'metrics.json'} and summary.md")

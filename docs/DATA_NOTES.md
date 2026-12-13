@@ -56,29 +56,39 @@ for this data is false. Fixing it needs a real dataset plus a resampling study �
 threshold sweep was tried and only traded recall for precision with no macro-F1 gain, and
 oversampling Critical to 10/20/33% did not help either.
 
-## 3. Real-data path (written, not yet exercised on a real file)
+## 3. Real-data path (exercised on two public datasets, section 4)
 
 `backend/data_loader.py`:
 
 ```python
 load_dataset(source="synthetic")                       # default
 load_dataset(source="real", path="data/raw/x.csv")     # CSV -> cleaned DataFrame
+load_dataset(source="real", path="data/raw/x.csv",
+             parameters=("ph", "do", "ammonia", "temperature"))
 ```
 
 Cleaning steps, all recorded in `df.attrs["cleaning_log"]`:
 
-1. read the CSV, map columns via `species_config.REAL_COLUMN_MAPPING` (case-insensitive aliases),
+1. read the CSV, map columns via `species_config.REAL_COLUMN_MAPPING` (case-insensitive
+   aliases, and a normalising fallback so `AMMONIA(mg/l)`, `DO(mg/L)` and ``pH``` match),
 2. raise `ValueError` naming any missing parameter rather than guessing a column,
 3. validate or default the `species` column (`REAL_DEFAULT_SPECIES`),
 4. drop exact duplicates,
-5. drop rows missing more than half the seven parameters,
+5. drop rows missing more than half of the *scored* parameters,
 6. median-impute the remaining gaps,
 7. clip pH to 0-14 and negatives to 0,
 8. derive `pollution_index` and `label` when the CSV has none.
 
+`parameters=` exists because a public file rarely carries all seven. It names the columns
+the source genuinely has; the Pollution Index then renormalises its weights over that subset
+(`species_config.parameter_weights`) so the score keeps its 0-100 meaning. A parameter you
+*list* but the file does not contain still raises — the loader never invents a column, because
+a median-imputed whole column would be treated as measured data downstream.
+
 **Unit assumptions:** values must already be in the units in `species_config.PARAMETERS`
 (mg/L, NTU, C, ppt). Nothing rescales units, because a wrong guess there silently corrupts every
-downstream number.
+downstream number. This is why the Mendeley Secchi depth in cm is *excluded* rather than
+mapped to `turbidity` (section 4.3).
 
 ## 4. External datasets: what was downloaded, and what it turned out to be
 
@@ -181,6 +191,37 @@ python experiments/real_data_study.py --skip A C
 
 Missing sources make the script print the paths and exit 1 — it never fabricates a file.
 
+### 5.1 The same external file through the standard report tool
+
+`evaluate.py` gained `--source real` / `--parameters`, so an external CSV can be run through
+exactly the same report path as the synthetic baseline (multi-seed aggregation, per-class
+table, confusion matrix, honesty section):
+
+```bash
+cd backend
+python evaluate.py --source real --path data/raw/WQD.csv \
+    --parameters ph,do,ammonia,temperature \
+    --seeds 42,43,44 --no-figures --output results/real_eval
+```
+
+Output is committed at `backend/results/real_eval/`. Measured:
+
+- 4,300 rows, train 3,440 / test 860; classes Critical 360 (8.37%), Moderate 1,272 (29.58%),
+  Safe 2,668 (62.05%).
+- Cross-validation macro-F1 mean over three seeds: XGBoost **96.11 ± 0.69**, SVM 94.60 ± 0.18,
+  KNN 92.64 ± 0.56, Random Forest 92.46 ± 1.21, Decision Tree 87.33 ± 2.07.
+- Selected at seed 42: **XGBoost**, Critical recall **90.28%** (65 of 72 correct).
+
+That Critical recall is worth reading carefully. On the synthetic set the same class sits near
+12% because 6% of labels are flipped at random — over half the "Critical" rows are not Critical.
+Here no noise was injected, so the label is an exact function of the features and the ceiling is
+near 100%. **The difference measures the noise, not the model.** Neither number says anything
+about a real pond.
+
+The report says this in its own "What these numbers do not prove" section, and its
+"Label-noise ceiling" section prints "Not applicable to this run" instead of borrowing the
+synthetic 6% figure, which would describe data the models never saw.
+
 ## 6. Reproducing the numbers
 
 ```bash
@@ -196,7 +237,7 @@ python evaluate.py
 python evaluate.py --seeds 42 --no-figures
 ```
 
-## 6. What is stored at runtime
+## 7. What is stored at runtime
 
 `backend/main.py` keeps ponds, history and alerts **in memory**. A restart reseeds 12 demo
 readings per pond. No database, no files written, no personal data collected. The single demo user

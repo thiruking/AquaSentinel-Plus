@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from evaluate import _noise_ceiling, _write_figures, refresh_ceiling, run_evaluation
@@ -135,7 +136,7 @@ def test_evaluation_never_overwrites_the_served_artifacts(monkeypatch, tmp_path)
         "total": 40,
     }
 
-    def fake_train(frame, output_dir="models", seed=11, verbose=True):
+    def fake_train(frame, output_dir="models", seed=11, verbose=True, parameters=None):
         seen.append(Path(output_dir))
         assert Path(output_dir).is_dir(), "the run directory must exist before fitting"
         return dict(fake_run, seed=seed)
@@ -174,3 +175,67 @@ def test_ceiling_only_refresh_rewrites_the_report(report):
     stored = json.loads((output / "metrics.json").read_text(encoding="utf-8"))
     assert stored["ceiling"]["per_class_max_recall_pct"] == refreshed["ceiling"]["per_class_max_recall_pct"]
     assert (output / "summary.md").read_text(encoding="utf-8").count("max reachable recall") == 1
+
+
+def test_external_run_skips_the_generator_ceiling_and_records_the_subset(monkeypatch, tmp_path):
+    """``--source real`` must not borrow the synthetic 6%-noise ceiling."""
+    import evaluate as ev
+
+    source_csv = tmp_path / "external.csv"
+    pd.DataFrame(
+        {
+            "pH`": [7.8, 9.4, 8.1, 9.9],
+            "DO(mg/L)": [6.0, 1.2, 5.4, 0.8],
+            "Ammonia (mg L-1 )": [0.02, 0.9, 0.05, 1.4],
+            "Temp": [28.0, 39.0, 27.5, 41.0],
+        }
+    ).to_csv(source_csv, index=False)
+
+    fake_run = {
+        "seed": 42,
+        "dataset_size": 4,
+        "n_train": 3,
+        "n_test": 1,
+        "cv_method": "stub",
+        "best_model": "SVM",
+        "class_labels": ["Critical", "Moderate", "Safe"],
+        "confusion_matrix": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+        "per_class_metrics": {
+            label: {"precision": 1.0, "recall": 1.0, "f1": 1.0, "support": 1}
+            for label in ("Critical", "Moderate", "Safe")
+        },
+        "leaderboard": [],
+    }
+    seen = {}
+
+    def fake_train(frame, output_dir="models", seed=42, verbose=True, parameters=None):
+        seen["parameters"] = parameters
+        return dict(fake_run, seed=seed)
+
+    monkeypatch.setattr(ev, "train_and_evaluate", fake_train)
+
+    subset = ("ph", "do", "ammonia", "temperature")
+    report = ev.run_evaluation(
+        source="real",
+        path=str(source_csv),
+        seeds=(42, 43),
+        output_dir=tmp_path / "out",
+        figures=False,
+        verbose=False,
+        parameters=subset,
+    )
+
+    assert seen["parameters"] == subset, "the subset must reach training"
+    assert report["source"] == "real"
+    assert report["parameters"] == list(subset)
+    assert report["ceiling"]["max_reachable_recall_pct"] is None
+    assert report["ceiling"]["label_noise"] == 0.0
+    assert "External data" in report["ceiling"]["note"]
+    # One read of an external file, not one per seed.
+    assert report["dataset_size"] == 4
+
+    summary = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    assert "Label-noise ceiling" in summary
+    assert "Not applicable to this run" in summary
+    assert "field validation" in summary
+    assert "ph, do, ammonia, temperature" in summary

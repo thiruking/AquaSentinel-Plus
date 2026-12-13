@@ -28,6 +28,11 @@ backend/results/*
 backend/results/real/*
 !backend/results/real/summary.md
 !backend/results/real/metrics.json
+# The external-file run through evaluate.py --source real (docs quote it too).
+!backend/results/real_eval/
+backend/results/real_eval/*
+!backend/results/real_eval/summary.md
+!backend/results/real_eval/metrics.json
 
 # Local secrets (the assistant key lives here, never in git)
 .env
